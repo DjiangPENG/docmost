@@ -1,0 +1,128 @@
+/* Reading typography for public surfaces and editor parity.
+ * Self-hosted fonts: Noto Sans SC Variable (Chinese subset chunks, 400/600+ weights)
+ * and JetBrains Mono (400/700), loaded via public-fonts.css. */
+
+.public-typography,
+.ai-readable-content {
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", "JetBrainsMono", var(--mantine-font-family);
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.public-typography code,
+.public-typography pre,
+.ai-readable-content code,
+.ai-readable-content pre {
+  font-family: "JetBrainsMono", var(--mantine-font-family-monospace);
+  letter-spacing: normal;
+}
+
+.public-typography .ProseMirror,
+.ai-readable-content .ProseMirror {
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", var(--mantine-font-family);
+  font-size: 16px;
+  line-height: 1.75;
+  font-weight: 400;
+}
+
+.public-typography .ProseMirror h1,
+.ai-readable-content .ProseMirror h1 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+  margin-top: 1.875rem;
+  letter-spacing: -0.021em;
+}
+
+.public-typography .ProseMirror h2,
+.ai-readable-content .ProseMirror h2 {
+  font-size: 24px;
+  line-height: 1.35;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  letter-spacing: -0.017em;
+}
+
+.public-typography .ProseMirror h3,
+.ai-readable-content .ProseMirror h3,
+.public-typography .ProseMirror h4,
+.ai-readable-content .ProseMirror h4 {
+  font-size: 19px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+
+.public-typography .ProseMirror p,
+.ai-readable-content .ProseMirror p {
+  line-height: 1.75;
+}
+
+.public-typography .page-title .ProseMirror h1 {
+  letter-spacing: -0.022em;
+}
+
+/* Reading page widths: 900px default, 1100px on wide screens. */
+.public-typography {
+  --reading-width: 900px;
+}
+
+@media (min-width: 1400px) {
+  .public-typography {
+    --reading-width: 1100px;
+  }
+}
+
+/* Tables: adaptive column widths, sticky header while scrolling. */
+.public-typography .ProseMirror table {
+  width: 100%;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+
+.public-typography .ProseMirror thead th,
+.ai-readable-content .ProseMirror thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+}
+
+/* Ordered lists continue numbering using explicit start attributes. */
+.public-typography .ProseMirror ol,
+.ai-readable-content .ProseMirror ol {
+  list-style-position: outside;
+}
+
+.public-typography .ProseMirror ol[start],
+.ai-readable-content .ProseMirror ol[start] {
+  list-style-type: decimal;
+}
+
+.public-typography .ProseMirror ol li::marker,
+.ai-readable-content .ProseMirror ol li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Image and formula round-trip compatibility across editor and public views. */
+.ProseMirror img,
+.public-typography img,
+.ai-readable-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+.ProseMirror .katex-display,
+.ProseMirror [data-type="mathBlock"],
+.ProseMirror [data-type="mathInline"],
+.public-typography .katex-display,
+.ai-readable-content .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ProseMirror [data-type="drawio"] svg,
+.ProseMirror img[data-type="drawio"] {
+  max-width: 100%;
+  height: auto;
+}

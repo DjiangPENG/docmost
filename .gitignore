@@ -1,0 +1,10 @@
+artifacts/
+.build/
+backups/
+/docmost/
+.idea/
+.pytest_cache/
+**/node_modules/
+**/.venv/
+**/__pycache__/
+deploy/.env

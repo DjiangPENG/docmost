@@ -1,0 +1,14 @@
+{
+  "name": "docmost-editing-proxy",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Docmost AI editing proxy: block engine, Yjs collab sync, three-state writes",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "yjs": "^13.6.20"
+  }
+}

@@ -1,0 +1,165 @@
+.selectInput {
+    height: 25px;
+    min-height: 25px;
+}
+
+.toolbarLeft {
+    min-width: 0;
+}
+
+.nameInput {
+    height: 25px;
+    min-height: 25px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    padding: 2px 6px;
+    width: 140px;
+}
+
+.nameInput:hover,
+.nameInput:focus {
+    border-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-4));
+}
+
+.nameLabel {
+    font-size: 12px;
+    opacity: 0.7;
+    padding: 2px 6px;
+}
+
+.langBadge {
+    font-family: "JetBrainsMono", var(--mantine-font-family-monospace);
+    font-size: 11px;
+    line-height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+}
+
+.codeBody {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    position: relative;
+}
+
+.gutter {
+    user-select: none;
+    font-family: "JetBrainsMono", var(--mantine-font-family-monospace);
+    font-size: 12px;
+    line-height: 1.6;
+    padding: 8px 4px 8px 6px;
+    text-align: right;
+    opacity: 0.65;
+    flex-shrink: 0;
+}
+
+.gutterLine {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    min-height: 1.6em;
+}
+
+.foldButton {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0;
+    width: 12px;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.foldButton:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.continuation {
+    font-size: 10px;
+    color: #2b7af1;
+}
+
+.foldPreview {
+    white-space: pre;
+    overflow-x: auto;
+    padding: 8px 12px;
+    margin: 4px;
+    font-family: "JetBrainsMono", var(--mantine-font-family-monospace);
+    font-size: 13px;
+    line-height: 1.6;
+    width: 100%;
+}
+
+.codeBody pre[data-wrap="true"],
+.codeBody .foldPreview[data-wrap="true"] {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.resizeHandle {
+    height: 8px;
+    cursor: row-resize;
+    border-bottom: 2px dashed transparent;
+    margin-top: 2px;
+}
+
+.resizeHandle:hover {
+    border-bottom-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-4));
+}
+
+.menuGroup {
+    @media print {
+        display: none;
+    }
+}
+
+.error {
+    color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-7));
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-gray-8));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mermaid {
+    --pele-bg: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+    --pele-fg: light-dark(var(--mantine-color-gray-9), var(--mantine-color-dark-1));
+    --pele-line: light-dark(var(--mantine-color-gray-9), var(--mantine-color-dark-1));
+    --pele-muted: var(--mantine-color-dimmed);
+    --pele-surface: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-6));
+    --pele-surface-alt: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-5));
+    --pele-border: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-3));
+    --pele-accent: light-dark(var(--mantine-primary-color-6), var(--mantine-primary-color-4));
+    --pele-critical: light-dark(var(--mantine-color-red-6), var(--mantine-color-red-4));
+    --pele-error: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-7));
+}
+
+.mermaid > svg {
+    display: block;
+    margin-inline: auto;
+}
+
+.mermaid:has(> :global(.pele-zoom):not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 98px;
+
+    @media print {
+        min-height: 0;
+    }
+}
+
+.mermaid :global(.pele-zoom) {
+    @media print {
+        display: none !important;
+    }
+}

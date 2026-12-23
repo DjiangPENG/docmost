@@ -1,0 +1,167 @@
+import { useEditor } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
+import React, { FC, useEffect, useRef, useState } from "react";
+import classes from "./table-of-contents.module.css";
+import clsx from "clsx";
+import { Box, Text, Title } from "@mantine/core";
+import { useDebouncedCallback } from "@mantine/hooks";
+import { useTranslation } from "react-i18next";
+import { useAtomValue } from "jotai";
+import { announcementBannersHeightAtom } from "@/ee/announcement/atoms/announcement-atoms";
+import { HeadingLink, recalculateLinks } from "./table-of-contents.utils";
+
+type TableOfContentsProps = {
+  editor: ReturnType<typeof useEditor>;
+  isShare?: boolean;
+};
+
+export const TableOfContents: FC<TableOfContentsProps> = (props) => {
+  const { t } = useTranslation();
+  const [links, setLinks] = useState<HeadingLink[]>([]);
+  const [headingDOMNodes, setHeadingDOMNodes] = useState<HTMLElement[]>([]);
+  const [activeElement, setActiveElement] = useState<HTMLElement | null>(null);
+  const bannersHeight = useAtomValue(announcementBannersHeightAtom);
+  const headerPaddingRef = useRef<HTMLDivElement | null>(null);
+
+  const handleScrollToHeading = (position: number) => {
+    if (!props.editor || props.editor.isDestroyed) return;
+    props.editor.commands.showTabAt(position);
+    const { view } = props.editor;
+
+    const headerOffset = parseInt(
+      window.getComputedStyle(headerPaddingRef.current).getPropertyValue("top"),
+    );
+
+    const { node } = view.domAtPos(position);
+    const element = node as HTMLElement;
+    const scrollPosition =
+      element.getBoundingClientRect().top + window.scrollY - headerOffset;
+
+    window.scrollTo({
+      top: scrollPosition,
+      behavior: "smooth",
+    });
+
+    const tr = view.state.tr;
+    tr.setSelection(new TextSelection(tr.doc.resolve(position)));
+    view.dispatch(tr);
+    view.focus();
+  };
+
+  const handleUpdate = () => {
+    if (!props.editor || props.editor.isDestroyed) return;
+
+    const result = recalculateLinks(props.editor);
+
+    setLinks(result.links);
+    setHeadingDOMNodes(result.nodes);
+  };
+
+  const handleDocumentUpdate = useDebouncedCallback(handleUpdate, 250);
+
+  useEffect(() => {
+    // "create" repopulates once the editor view mounts after this component
+    props.editor?.on("create", handleUpdate);
+    props.editor?.on("update", handleDocumentUpdate);
+
+    return () => {
+      props.editor?.off("create", handleUpdate);
+      props.editor?.off("update", handleDocumentUpdate);
+    };
+  }, [props.editor]);
+
+  useEffect(
+    () => {
+      handleUpdate();
+    },
+    props.isShare ? [props.editor] : [],
+  );
+
+  useEffect(() => {
+    if (!headingDOMNodes.length) return;
+    let frame = 0;
+    const computeActive = () => {
+      frame = 0;
+      let headerOffset = 80;
+      if (headerPaddingRef.current) {
+        const parsed = parseInt(
+          window
+            .getComputedStyle(headerPaddingRef.current)
+            .getPropertyValue("top"),
+          10,
+        );
+        if (Number.isFinite(parsed)) headerOffset = parsed;
+      }
+      const threshold = headerOffset + 120;
+      let current: HTMLElement | null = headingDOMNodes[0] ?? null;
+      for (const heading of headingDOMNodes) {
+        if (!heading.isConnected) continue;
+        const top = heading.getBoundingClientRect().top;
+        if (top <= threshold) {
+          current = heading;
+        } else {
+          break;
+        }
+      }
+      setActiveElement((previous) => (previous === current ? previous : current));
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(computeActive);
+    };
+    computeActive();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [headingDOMNodes, props.editor, bannersHeight]);
+
+  if (!links.length) {
+    return (
+      <>
+        {!props.isShare && (
+          <Text size="sm">
+            {t("Add headings (H1, H2, H3) to generate a table of contents.")}
+          </Text>
+        )}
+
+        {props.isShare && (
+          <Text size="sm" c="dimmed">
+            {t("No table of contents.")}
+          </Text>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {props.isShare && (
+        <Title order={2} size="h6" mb="md" fw={500}>
+          {t("Table of contents")}
+        </Title>
+      )}
+      <div className={props.isShare ? classes.leftBorder : ""}>
+        {links.map((item, idx) => (
+          <Box<"button">
+            component="button"
+            onClick={() => handleScrollToHeading(item.position)}
+            key={idx}
+            className={clsx(classes.link, {
+              [classes.linkActive]: item.element === activeElement,
+            })}
+            style={{
+              paddingLeft: `calc(${item.level} * var(--mantine-spacing-md))`,
+            }}
+          >
+            {item.label}
+          </Box>
+        ))}
+      </div>
+      <div ref={headerPaddingRef} className={classes.headerPadding} />
+    </>
+  );
+};

@@ -1,0 +1,11 @@
+{
+  "name": "docmost-drawio-render",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

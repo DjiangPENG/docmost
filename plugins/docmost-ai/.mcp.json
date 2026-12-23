@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "docmost-ai": {
+      "type": "http",
+      "url": "${DOCMOST_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${DOCMOST_MCP_TOKEN}"
+      }
+    }
+  }
+}

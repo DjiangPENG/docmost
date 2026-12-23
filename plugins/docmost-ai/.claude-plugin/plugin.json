@@ -1,0 +1,6 @@
+{
+  "name": "docmost-ai",
+  "version": "1.0.0",
+  "description": "连接 Docmost AI MCP 服务：检索、读取与（管理员个人令牌）编辑团队文档。",
+  "author": {"name": "Docmost AI Platform"}
+}

@@ -1,0 +1,215 @@
+services:
+  docmost:
+    image: ${DOCMOST_IMAGE:-docmost/docmost:0.98.1}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3020}
+      APP_SECRET: ${APP_SECRET:?APP_SECRET is required}
+      DATABASE_URL: postgresql://docmost:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/docmost
+      REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: local
+      DISABLE_TELEMETRY: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - docmost_storage:/app/data/storage
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: docmost
+      POSTGRES_USER: docmost
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docmost -d docmost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ../ai-service
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_SECRET: ${APP_SECRET:?APP_SECRET is required}
+      DATABASE_URL: postgresql://docmost:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/docmost
+      DOCMOST_URL: http://docmost:3000
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
+      MAX_OUTPUT_TOKENS: "8192"
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      EDITING_PROXY_URL: http://editing-proxy:3052
+      EDITING_PROXY_TOKEN: ${EDITING_PROXY_TOKEN:?EDITING_PROXY_TOKEN is required}
+      DRAWIO_RENDER_URL: ${DRAWIO_RENDER_URL:-}
+    expose:
+      - "3050"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3050/health', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mcp-service:
+    build:
+      context: ../mcp-service
+    restart: unless-stopped
+    depends_on:
+      docmost:
+        condition: service_healthy
+    environment:
+      MCP_SERVICE_TOKEN: ${MCP_SERVICE_TOKEN:?MCP_SERVICE_TOKEN is required}
+      MCP_TOKEN_FILE: /data/tokens.json
+      MCP_TOKEN_SECRET: ${MCP_TOKEN_SECRET:?MCP_TOKEN_SECRET is required}
+      DOCMOST_URL: http://docmost:3000
+      DRAWIO_RENDER_URL: ${DRAWIO_RENDER_URL:-}
+    volumes:
+      - mcp_tokens:/data
+    expose:
+      - "3060"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3060/health', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  editing-proxy:
+    build:
+      context: ../editing-proxy
+    restart: unless-stopped
+    depends_on:
+      docmost:
+        condition: service_healthy
+    environment:
+      EDITING_PROXY_TOKEN: ${EDITING_PROXY_TOKEN:?EDITING_PROXY_TOKEN is required}
+      DOCMOST_URL: http://docmost:3000
+      DOCMOST_ADMIN_EMAIL: ${DOCMOST_ADMIN_EMAIL:?DOCMOST_ADMIN_EMAIL is required}
+      DOCMOST_ADMIN_PASSWORD: ${DOCMOST_ADMIN_PASSWORD:?DOCMOST_ADMIN_PASSWORD is required}
+      UPSTREAM_TIMEOUT_MS: "5000"
+      TOTAL_DEADLINE_MS: "3000"
+      AUDIT_FILE: /data/audit.jsonl
+    volumes:
+      - editing_data:/data
+    expose:
+      - "3052"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3052/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  langfuse:
+    image: ${LANGFUSE_IMAGE:-langfuse/langfuse:2}
+    restart: unless-stopped
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?LANGFUSE_DB_PASSWORD is required}@langfuse-db:5432/langfuse
+      NEXTAUTH_URL: http://127.0.0.1:3030
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?LANGFUSE_NEXTAUTH_SECRET is required}
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT is required}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?LANGFUSE_ENCRYPTION_KEY is required}
+      LANGFUSE_INIT_ORG_ID: docmost-ai
+      LANGFUSE_INIT_ORG_NAME: Docmost AI
+      LANGFUSE_INIT_PROJECT_ID: docmost-ai
+      LANGFUSE_INIT_PROJECT_NAME: Docmost AI
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?LANGFUSE_PUBLIC_KEY is required}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?LANGFUSE_SECRET_KEY is required}
+      LANGFUSE_INIT_USER_EMAIL: admin@example.local
+      LANGFUSE_INIT_USER_NAME: Admin
+    ports:
+      - "127.0.0.1:3030:3000"
+
+  langfuse-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:?LANGFUSE_DB_PASSWORD is required}
+    volumes:
+      - langfuse_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  drawio:
+    image: ${DRAWIO_IMAGE:-jgraph/drawio:24.0.4}
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      DRAWIO_SELF_CONTAINED: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      docmost:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+      mcp-service:
+        condition: service_healthy
+      editing-proxy:
+        condition: service_healthy
+    ports:
+      - "3020:3020"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3020/api/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  docmost_storage:
+  db_data:
+  redis_data:
+  langfuse_db_data:
+  mcp_tokens:
+  editing_data:
