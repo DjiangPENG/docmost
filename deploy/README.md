@@ -16,6 +16,7 @@ chmod 600 deploy/.env
 - `APP_SECRET`：至少 32 字符的随机密钥，可用 `openssl rand -hex 32` 生成
 - `DB_PASSWORD`：数据库密码
 - 初始化/冒烟脚本使用：`DOCMOST_URL`、`DOCMOST_ADMIN_EMAIL`、`DOCMOST_ADMIN_PASSWORD`、`DOCMOST_ADMIN_NAME`、`DOCMOST_WORKSPACE_NAME`
+- 新用户注册：`REGISTRATION_ENABLED`（默认 `false`）、可选的 `REGISTRATION_CODE`；注册接口同时使用 `DOCMOST_ADMIN_EMAIL` / `DOCMOST_ADMIN_PASSWORD`（与编辑代理共用）
 
 `deploy/.env` 已被 `deploy/.gitignore` 忽略，权限必须保持 600，禁止提交真实密钥。
 
@@ -127,3 +128,25 @@ docker compose --env-file .env -f docker-compose.yml down
 ```
 
 停止服务不影响已有卷数据；完整回滚可在关闭前端 AI 入口并停止新增服务后，继续使用 Docmost 原生浏览与编辑功能。
+
+## 10. 新用户注册
+
+自助注册默认关闭。启用前确认 `deploy/.env` 已配置 `DOCMOST_ADMIN_EMAIL` / `DOCMOST_ADMIN_PASSWORD`（管理员需有成员管理权限），然后设置：
+
+```bash
+REGISTRATION_ENABLED=true
+# 可选：要求提交注册邀请码
+REGISTRATION_CODE=
+```
+
+重建 mcp-service 与 nginx 并验证配置接口：
+
+```bash
+cd deploy
+docker compose --env-file .env -f docker-compose.yml up -d mcp-service nginx
+curl -fsS http://127.0.0.1:3020/api/register
+```
+
+前端发布新补丁后，未登录访客可从登录页进入 `/register` 注册；注册成功会自动按现有流程登录，新账号固定为 `member` 角色。注册接口通过 mcp-service 调用 Docmost 邀请流程创建账号，失败时自动撤销临时邀请；网关对 `/api/register` 按来源限流，超限返回 429。审计记录会表现为邀请来源，未配置 SMTP 时不会发送邀请邮件。
+
+关闭注册或回滚时，将 `REGISTRATION_ENABLED=false` 并重启 mcp-service 即可，登录页入口会随之隐藏，已有账号和数据不受影响。管理员凭据轮换需同时重建 editing-proxy 与 mcp-service，详见 [OPS.md](OPS.md) 第 9 节。

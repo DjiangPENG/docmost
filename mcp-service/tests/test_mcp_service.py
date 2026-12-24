@@ -313,3 +313,434 @@ def test_drawio_compression_ascii_and_chinese_roundtrip():
     assert "开始" in decoded and "判断" in decoded and 'edge="1"' in decoded
     mxfile = mermaid_to_mxfile("graph TD\nA --> B")
     assert "<mxfile" in mxfile and 'value="A"' in mxfile
+
+
+def test_docmost_invitation_client_methods(monkeypatch):
+    from app.docmost import DocmostClient
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    responses = [
+        {"data": {"items": [{"id": "u1", "email": "Other@example.com"}, {"id": "u2", "email": "New@Example.com"}]}},
+        {"data": {}},
+        {"data": {"items": [{"id": "inv1", "email": "NEW@example.com"}]}},
+        {"data": {"inviteLink": "http://localhost:3020/invites/inv1?token=tok123"}},
+        {"data": {"requiresLogin": False}},
+        {"data": {}},
+    ]
+
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
+        calls.append({"url": url, "headers": headers or {}, "json": json})
+        return FakeResponse(responses.pop(0))
+
+    monkeypatch.setattr("app.docmost.httpx.post", fake_post)
+    client = DocmostClient(base_url="http://docmost:3000")
+    session = "admin-session"
+
+    member = client.find_member_by_email("new@example.com", session_token=session)
+    assert member == {"id": "u2", "email": "New@Example.com"}
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/members"
+    assert calls[-1]["json"] == {"query": "new@example.com", "limit": 20}
+    assert calls[-1]["headers"]["Authorization"] == f"Bearer {session}"
+
+    client.invite_user("new@example.com", session_token=session)
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites/create"
+    assert calls[-1]["json"] == {
+        "emails": ["new@example.com"],
+        "role": "member",
+        "groupIds": [],
+    }
+
+    invitation = client.find_invitation_by_email("new@example.com", session_token=session)
+    assert invitation == {"id": "inv1", "email": "NEW@example.com"}
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites"
+    assert calls[-1]["json"] == {"query": "new@example.com", "limit": 20}
+
+    link = client.get_invite_link("inv1", session_token=session)
+    assert link["inviteLink"].endswith("?token=tok123")
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites/link"
+    assert calls[-1]["json"] == {"invitationId": "inv1"}
+
+    client.accept_invitation("inv1", "新用户", "password123", "tok123")
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites/accept"
+    assert calls[-1]["json"] == {
+        "invitationId": "inv1",
+        "name": "新用户",
+        "password": "password123",
+        "token": "tok123",
+    }
+    assert "Authorization" not in calls[-1]["headers"]
+
+    client.revoke_invitation("inv1", session_token=session)
+    assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites/revoke"
+    assert calls[-1]["json"] == {"invitationId": "inv1"}
+
+
+def test_registration_config_and_code_verification():
+    from app.registration import (
+        RegistrationError,
+        get_registration_config,
+        verify_registration_code,
+    )
+
+    assert get_registration_config({}) == {"enabled": False, "requiresCode": False}
+    assert get_registration_config(
+        {"REGISTRATION_ENABLED": "true", "REGISTRATION_CODE": "join-123"}
+    ) == {"enabled": True, "requiresCode": True}
+    assert get_registration_config({"REGISTRATION_ENABLED": "0"})["enabled"] is False
+    assert get_registration_config({"REGISTRATION_ENABLED": "ON"})["enabled"] is True
+
+    verify_registration_code("", {})
+    verify_registration_code("join-123", {"REGISTRATION_CODE": "join-123"})
+    with pytest.raises(RegistrationError) as exc:
+        verify_registration_code("wrong", {"REGISTRATION_CODE": "join-123"})
+    assert exc.value.status_code == 403 and exc.value.code == "invalid_code"
+    with pytest.raises(RegistrationError):
+        verify_registration_code("", {"REGISTRATION_CODE": "join-123"})
+
+
+def test_registration_payload_validation():
+    from app.registration import RegistrationError, validate_registration_payload
+
+    normalized = validate_registration_payload(
+        {
+            "name": "  张三  ",
+            "email": "  User@Example.COM ",
+            "password": "密码密码密码12",
+            "confirmPassword": "密码密码密码12",
+        }
+    )
+    assert normalized == {
+        "name": "张三",
+        "email": "user@example.com",
+        "password": "密码密码密码12",
+    }
+
+    bad_cases = [
+        ({"name": "张", "email": "u@example.com", "password": "password1", "confirmPassword": "password1"}, "name"),
+        ({"name": "see https://x.test", "email": "u@example.com", "password": "password1", "confirmPassword": "password1"}, "name"),
+        ({"name": "foo.com", "email": "u@example.com", "password": "password1", "confirmPassword": "password1"}, "name"),
+        ({"name": "张三", "email": "bad-email", "password": "password1", "confirmPassword": "password1"}, "email"),
+        ({"name": "张三", "email": "u@example.com", "password": "short", "confirmPassword": "short"}, "password"),
+        ({"name": "张三", "email": "u@example.com", "password": "x" * 71, "confirmPassword": "x" * 71}, "password"),
+        ({"name": "张三", "email": "u@example.com", "password": "password1", "confirmPassword": "password2"}, "confirmPassword"),
+        ({"name": "张三", "email": "u@example.com", "password": "password1"}, "confirmPassword"),
+    ]
+    for payload, field in bad_cases:
+        with pytest.raises(RegistrationError) as exc:
+            validate_registration_payload(payload)
+        assert exc.value.status_code == 400
+        assert exc.value.code == "validation_failed"
+        assert exc.value.field == field
+
+
+class FakeRegistrationDocmost:
+    def __init__(self):
+        self.members = set()
+        self.invitations = {}
+        self.calls = []
+        self.login_count = 0
+        self.accept_error = None
+        self.expire_once = False
+        self._next_invite = 0
+
+    def login(self, email, password):
+        self.login_count += 1
+        return f"session-{self.login_count}", {"email": email, "role": "owner"}
+
+    def find_member_by_email(self, email, session_token=""):
+        self.calls.append(("member", email, session_token))
+        if self.expire_once and self.login_count == 1:
+            self.expire_once = False
+            raise DocmostError("expired", 401)
+        return {"email": email} if email in self.members else None
+
+    def invite_user(self, email, role="member", group_ids=None, session_token=""):
+        self.calls.append(("invite", email, role, group_ids, session_token))
+        if email not in self.members and email not in self.invitations:
+            self._next_invite += 1
+            self.invitations[email] = {
+                "id": f"inv-{self._next_invite}",
+                "email": email,
+            }
+        return {}
+
+    def find_invitation_by_email(self, email, session_token=""):
+        self.calls.append(("find_invitation", email, session_token))
+        return self.invitations.get(email)
+
+    def get_invite_link(self, invitation_id, session_token=""):
+        self.calls.append(("link", invitation_id, session_token))
+        return {
+            "inviteLink": f"http://app:3020/invites/{invitation_id}?token=tok-{invitation_id}"
+        }
+
+    def accept_invitation(self, invitation_id, name, password, token):
+        self.calls.append(("accept", invitation_id, name, password, token))
+        if self.accept_error:
+            raise self.accept_error
+        email = next(
+            (
+                item_email
+                for item_email, inv in self.invitations.items()
+                if inv["id"] == invitation_id
+            ),
+            "",
+        )
+        if not email or token != f"tok-{invitation_id}":
+            raise DocmostError("bad invite", 400)
+        self.members.add(email)
+        self.invitations.pop(email, None)
+        return {"requiresLogin": False}
+
+    def revoke_invitation(self, invitation_id, session_token=""):
+        self.calls.append(("revoke", invitation_id, session_token))
+        for email, inv in list(self.invitations.items()):
+            if inv["id"] == invitation_id:
+                self.invitations.pop(email)
+        return {}
+
+
+def _registration_env(**overrides):
+    env = {
+        "REGISTRATION_ENABLED": "true",
+        "DOCMOST_ADMIN_EMAIL": "admin@example.com",
+        "DOCMOST_ADMIN_PASSWORD": "admin-secret-pass",
+    }
+    env.update(overrides)
+    return env
+
+
+def _register_payload(**overrides):
+    payload = {
+        "name": "新同学",
+        "email": "new@example.com",
+        "password": "user-password-123",
+        "confirmPassword": "user-password-123",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_registration_service_success_and_session_reuse():
+    from app.registration import RegistrationService
+
+    env = _registration_env(REGISTRATION_CODE="join-code-9")
+    docmost = FakeRegistrationDocmost()
+    service = RegistrationService(docmost, env=env)
+    assert service.config() == {"enabled": True, "requiresCode": True}
+
+    result = service.register(_register_payload(code="join-code-9"))
+    assert result == {"ok": True, "email": "new@example.com", "requiresLogin": False}
+    assert docmost.members == {"new@example.com"}
+    assert docmost.login_count == 1
+    assert docmost.invitations == {}
+    invite_call = next(call for call in docmost.calls if call[0] == "invite")
+    assert invite_call[1:4] == ("new@example.com", "member", [])
+    assert not any(call[0] == "revoke" for call in docmost.calls)
+
+    service.register(
+        _register_payload(
+            email="second@example.com",
+            name="第二位",
+            code="join-code-9",
+        )
+    )
+    assert docmost.login_count == 1
+
+
+def test_registration_service_disabled_and_invalid_code():
+    from app.registration import RegistrationError, RegistrationService
+
+    docmost = FakeRegistrationDocmost()
+    disabled = RegistrationService(docmost, env={"REGISTRATION_ENABLED": "false"})
+    assert disabled.config() == {"enabled": False, "requiresCode": False}
+    with pytest.raises(RegistrationError) as exc:
+        disabled.register(_register_payload())
+    assert exc.value.status_code == 403 and exc.value.code == "registration_disabled"
+    assert docmost.calls == [] and docmost.login_count == 0
+
+    coded = RegistrationService(
+        docmost, env=_registration_env(REGISTRATION_CODE="join-code-9")
+    )
+    with pytest.raises(RegistrationError) as exc:
+        coded.register(_register_payload(code="wrong"))
+    assert exc.value.status_code == 403 and exc.value.code == "invalid_code"
+    assert exc.value.field == "code"
+    assert docmost.calls == [] and docmost.login_count == 0
+
+
+def test_registration_service_duplicate_email_conflict():
+    from app.registration import RegistrationError, RegistrationService
+
+    docmost = FakeRegistrationDocmost()
+    docmost.members.add("dup@example.com")
+    service = RegistrationService(docmost, env=_registration_env())
+    with pytest.raises(RegistrationError) as exc:
+        service.register(_register_payload(email="dup@example.com"))
+    assert exc.value.status_code == 409 and exc.value.code == "email_exists"
+    assert not any(call[0] == "invite" for call in docmost.calls)
+    assert docmost.invitations == {}
+
+
+def test_registration_service_cleanup_and_sanitized_errors(caplog):
+    from app.registration import RegistrationError, RegistrationService
+
+    docmost = FakeRegistrationDocmost()
+    docmost.accept_error = DocmostError(
+        "internal boom admin-secret-pass user-password-123", 500
+    )
+    service = RegistrationService(docmost, env=_registration_env())
+    with caplog.at_level("WARNING"):
+        with pytest.raises(RegistrationError) as exc:
+            service.register(_register_payload())
+    error = exc.value
+    assert error.status_code == 502 and error.code == "registration_unavailable"
+    assert "boom" not in error.message
+    assert "admin-secret-pass" not in error.message
+    assert "user-password-123" not in error.message
+    assert "user-password-123" not in caplog.text
+    assert "admin-secret-pass" not in caplog.text
+    assert docmost.members == set()
+    assert docmost.invitations == {}
+    revoke_calls = [call for call in docmost.calls if call[0] == "revoke"]
+    assert len(revoke_calls) == 1
+    assert revoke_calls[0][1] == "inv-1"
+
+    failing_login = FakeRegistrationDocmost()
+    failing_login.login = lambda email, password: (_ for _ in ()).throw(
+        RuntimeError("login failed admin-secret-pass")
+    )
+    service = RegistrationService(failing_login, env=_registration_env())
+    with pytest.raises(RegistrationError) as exc:
+        service.register(_register_payload())
+    assert exc.value.status_code == 503 and exc.value.code == "registration_unavailable"
+    assert "login failed" not in exc.value.message
+    assert "admin-secret-pass" not in exc.value.message
+
+
+def test_registration_service_relogin_once_on_expired_admin_session():
+    from app.registration import RegistrationService
+
+    docmost = FakeRegistrationDocmost()
+    docmost.expire_once = True
+    service = RegistrationService(docmost, env=_registration_env())
+    result = service.register(_register_payload())
+    assert result["ok"] is True
+    assert docmost.login_count == 2
+    assert docmost.members == {"new@example.com"}
+
+
+def test_registration_routes_config_submit_and_errors():
+    from fastapi.testclient import TestClient
+    from app.registration import RegistrationService
+    from app.server import create_registration_app
+
+    service = RegistrationService(
+        FakeRegistrationDocmost(),
+        env=_registration_env(REGISTRATION_CODE="join-code-9"),
+    )
+    client = TestClient(create_registration_app(service))
+    assert client.get("/api/register").json() == {
+        "enabled": True,
+        "requiresCode": True,
+    }
+
+    wrong_code = client.post("/api/register", json=_register_payload(code="wrong"))
+    assert wrong_code.status_code == 403
+    assert wrong_code.json() == {
+        "message": "注册邀请码无效",
+        "code": "invalid_code",
+        "field": "code",
+    }
+
+    malformed = client.post(
+        "/api/register",
+        content=b"{not-json",
+        headers={"content-type": "application/json"},
+    )
+    assert malformed.status_code == 400
+    assert malformed.json()["code"] == "validation_failed"
+
+    success = client.post("/api/register", json=_register_payload(code="join-code-9"))
+    assert success.status_code == 200
+    assert success.json() == {
+        "ok": True,
+        "email": "new@example.com",
+        "requiresLogin": False,
+    }
+
+    open_service = RegistrationService(
+        FakeRegistrationDocmost(), env=_registration_env()
+    )
+    open_client = TestClient(create_registration_app(open_service))
+    form_success = open_client.post(
+        "/api/register",
+        data={
+            "name": "表单用户",
+            "email": "form@example.com",
+            "password": "password123",
+            "confirmPassword": "password123",
+        },
+    )
+    assert form_success.status_code == 200
+    assert form_success.json()["email"] == "form@example.com"
+    duplicate = open_client.post(
+        "/api/register", json=_register_payload(email="form@example.com")
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {
+        "message": "该邮箱已注册，请直接登录或找回密码",
+        "code": "email_exists",
+        "field": "email",
+    }
+
+    disabled_client = TestClient(
+        create_registration_app(
+            RegistrationService(FakeRegistrationDocmost(), env={})
+        )
+    )
+    assert disabled_client.get("/api/register").json() == {
+        "enabled": False,
+        "requiresCode": False,
+    }
+    disabled = disabled_client.post("/api/register", json=_register_payload())
+    assert disabled.status_code == 403
+    assert disabled.json()["code"] == "registration_disabled"
+
+
+def test_runtime_asgi_dispatches_register_publicly(tmp_path):
+    from fastapi.testclient import TestClient
+    from app.registration import RegistrationService
+    from app.server import RuntimeASGI, create_registration_app
+
+    store = make_store(tmp_path)
+    called = {"mcp": 0, "signup": 0}
+
+    async def mcp_app(scope, receive, send):
+        called["mcp"] += 1
+
+    async def signup_app(scope, receive, send):
+        called["signup"] += 1
+
+    runtime = RuntimeASGI(
+        mcp_app,
+        signup_app,
+        store,
+        registration_app=create_registration_app(
+            RegistrationService(FakeRegistrationDocmost(), env={})
+        ),
+    )
+    client = TestClient(runtime)
+    response = client.get("/api/register")
+    assert response.status_code == 200
+    assert response.json() == {"enabled": False, "requiresCode": False}
+    assert called == {"mcp": 0, "signup": 0}

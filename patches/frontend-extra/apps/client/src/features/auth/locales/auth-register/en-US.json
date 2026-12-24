@@ -1,0 +1,53 @@
+{
+  "authRegister": {
+    "title": "Create account",
+    "subtitle": "Fill in the form to create a new account",
+    "name": {
+      "label": "Name",
+      "placeholder": "Enter your full name"
+    },
+    "email": {
+      "label": "Email",
+      "placeholder": "email@example.com"
+    },
+    "password": {
+      "label": "Password",
+      "placeholder": "At least 8 characters",
+      "visibility": "Toggle password visibility"
+    },
+    "confirmPassword": {
+      "label": "Confirm password",
+      "placeholder": "Enter your password again",
+      "visibility": "Toggle confirm password visibility"
+    },
+    "code": {
+      "label": "Registration code",
+      "placeholder": "Enter registration code",
+      "description": "Enter the registration code provided by your administrator"
+    },
+    "submit": "Sign Up",
+    "success": "Account created. Signing you in…",
+    "loginPrompt": "Already have an account?",
+    "loginLink": "Sign in",
+    "registerPrompt": "Don't have an account?",
+    "registerLink": "Sign up",
+    "backToLogin": "Back to login",
+    "unavailableTitle": "Registration is unavailable",
+    "unavailableMessage": "Self-registration is not enabled by your administrator. Please sign in with an existing account.",
+    "ssoRequiredTitle": "SSO is required",
+    "ssoRequiredMessage": "This workspace enforces SSO login, so password registration is unavailable.",
+    "errors": {
+      "invalidName": "Name must be 2-60 characters and must not contain URLs or domain names",
+      "invalidEmail": "Please enter a valid email address",
+      "invalidPassword": "Password must be 8-70 characters",
+      "confirmMismatch": "Passwords do not match",
+      "invalidCode": "Invalid registration code",
+      "invalidCodeRequired": "Please enter the registration code",
+      "emailExists": "This email is already registered. Please sign in or reset your password.",
+      "validation": "Please check the registration information you entered",
+      "registrationDisabled": "Registration is not enabled",
+      "unavailable": "Registration service is temporarily unavailable. Please try again later.",
+      "failed": "Registration failed. Please try again later."
+    }
+  }
+}

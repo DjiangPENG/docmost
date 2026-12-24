@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
 from .docmost import DocmostClient
+from .registration import RegistrationError, RegistrationService
 from .tokens import McpConfigError, TokenRecord, TokenStore, issue_login_token
 from .tools_impl import McpTools
 
@@ -259,10 +260,64 @@ def create_signup_app(store: TokenStore, docmost) -> FastAPI:
     return signup
 
 
+def _registration_error_response(error: RegistrationError) -> JSONResponse:
+    payload = {"message": error.message, "code": error.code}
+    if error.field:
+        payload["field"] = error.field
+    return JSONResponse(payload, status_code=error.status_code)
+
+
+def create_registration_app(registration_service: RegistrationService) -> FastAPI:
+    app = FastAPI()
+
+    @app.get("/api/register")
+    async def registration_config():
+        return registration_service.config()
+
+    @app.post("/api/register")
+    async def register_submit(request: Request):
+        content_type = request.headers.get("content-type", "")
+        try:
+            if "application/json" in content_type:
+                payload = await request.json()
+            else:
+                from urllib.parse import parse_qs
+
+                body = (await request.body()).decode("utf-8")
+                form = parse_qs(body)
+                payload = {
+                    key: (values[0] if values else "")
+                    for key, values in form.items()
+                }
+        except Exception:
+            return JSONResponse(
+                {"message": "注册信息格式不正确", "code": "validation_failed"},
+                status_code=400,
+            )
+        try:
+            return registration_service.register(payload)
+        except RegistrationError as exc:
+            return _registration_error_response(exc)
+        except Exception:
+            return JSONResponse(
+                {"message": "注册失败，请稍后重试", "code": "registration_failed"},
+                status_code=500,
+            )
+
+    return app
+
+
 class RuntimeASGI:
-    def __init__(self, mcp_app, signup_app: FastAPI, store: TokenStore):
+    def __init__(
+        self,
+        mcp_app,
+        signup_app: FastAPI,
+        store: TokenStore,
+        registration_app: FastAPI | None = None,
+    ):
         self.mcp_app = TokenAuthMiddleware(mcp_app, store)
         self.signup_app = signup_app
+        self.registration_app = registration_app
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope.get("path") == "/health":
@@ -276,8 +331,12 @@ class RuntimeASGI:
             )
             await send({"type": "http.response.body", "body": body})
             return
-        if scope.get("path", "").startswith("/signup"):
+        path = scope.get("path", "")
+        if path.startswith("/signup"):
             await self.signup_app(scope, receive, send)
+            return
+        if path == "/api/register" and self.registration_app is not None:
+            await self.registration_app(scope, receive, send)
             return
         await self.mcp_app(scope, receive, send)
 
@@ -313,7 +372,13 @@ def asgi_app():
         base_url=os.getenv("DOCMOST_URL", "http://docmost:3000"),
         service_session_token=os.getenv("MCP_DOCMOST_SESSION_TOKEN", ""),
     )
-    return RuntimeASGI(mcp.streamable_http_app(), create_signup_app(store, docmost), store)
+    registration_service = RegistrationService(docmost)
+    return RuntimeASGI(
+        mcp.streamable_http_app(),
+        create_signup_app(store, docmost),
+        store,
+        registration_app=create_registration_app(registration_service),
+    )
 
 
 if __name__ == "__main__":

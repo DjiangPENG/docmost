@@ -204,3 +204,86 @@ class DocmostClient:
             timeout=30,
         )
         return self._unwrap(response)
+
+    def find_member_by_email(self, email: str, session_token: str = "") -> dict | None:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/members",
+            headers=self._headers(session_token),
+            json={"query": email, "limit": 20},
+            timeout=30,
+        )
+        data = self._unwrap(response)
+        items = data.get("items", []) if isinstance(data, dict) else data
+        target = email.strip().lower()
+        for item in items or []:
+            if isinstance(item, dict) and str(item.get("email", "")).strip().lower() == target:
+                return item
+        return None
+
+    def invite_user(
+        self,
+        email: str,
+        role: str = "member",
+        group_ids: list[str] | None = None,
+        session_token: str = "",
+    ) -> dict:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/invites/create",
+            headers=self._headers(session_token),
+            json={"emails": [email], "role": role, "groupIds": group_ids or []},
+            timeout=30,
+        )
+        return self._unwrap(response)
+
+    def find_invitation_by_email(self, email: str, session_token: str = "") -> dict | None:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/invites",
+            headers=self._headers(session_token),
+            json={"query": email, "limit": 20},
+            timeout=30,
+        )
+        data = self._unwrap(response)
+        items = data.get("items", []) if isinstance(data, dict) else data
+        target = email.strip().lower()
+        for item in items or []:
+            if isinstance(item, dict) and str(item.get("email", "")).strip().lower() == target:
+                return item
+        return None
+
+    def get_invite_link(self, invitation_id: str, session_token: str = "") -> dict:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/invites/link",
+            headers=self._headers(session_token),
+            json={"invitationId": invitation_id},
+            timeout=30,
+        )
+        return self._unwrap(response)
+
+    def accept_invitation(
+        self,
+        invitation_id: str,
+        name: str,
+        password: str,
+        token: str,
+    ) -> dict:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/invites/accept",
+            headers={"Accept": "application/json"},
+            json={
+                "invitationId": invitation_id,
+                "name": name,
+                "password": password,
+                "token": token,
+            },
+            timeout=30,
+        )
+        return self._unwrap(response)
+
+    def revoke_invitation(self, invitation_id: str, session_token: str = "") -> dict:
+        response = httpx.post(
+            f"{self.base_url}/api/workspace/invites/revoke",
+            headers=self._headers(session_token),
+            json={"invitationId": invitation_id},
+            timeout=30,
+        )
+        return self._unwrap(response)

@@ -29,3 +29,7 @@ apps/client/src/features/public-space/components/docs/docs.module.css
 apps/client/src/pages/public-space/public-space-directory-page.tsx
 apps/client/src/pages/share/shared-page.tsx
 apps/client/src/main.tsx
+apps/client/src/App.tsx
+apps/client/src/lib/app-route.ts
+apps/client/src/lib/api-client.ts
+apps/client/src/features/auth/components/login-form.tsx

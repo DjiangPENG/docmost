@@ -1,0 +1,53 @@
+{
+  "authRegister": {
+    "title": "注册账号",
+    "subtitle": "填写信息以创建新账号",
+    "name": {
+      "label": "姓名",
+      "placeholder": "请输入姓名"
+    },
+    "email": {
+      "label": "电子邮箱",
+      "placeholder": "email@example.com"
+    },
+    "password": {
+      "label": "密码",
+      "placeholder": "至少 8 个字符",
+      "visibility": "切换密码可见性"
+    },
+    "confirmPassword": {
+      "label": "确认密码",
+      "placeholder": "再次输入密码",
+      "visibility": "切换确认密码可见性"
+    },
+    "code": {
+      "label": "注册邀请码",
+      "placeholder": "请输入邀请码",
+      "description": "请填写管理员提供的注册邀请码"
+    },
+    "submit": "注册",
+    "success": "注册成功，正在登录…",
+    "loginPrompt": "已有账号？",
+    "loginLink": "立即登录",
+    "registerPrompt": "还没有账号？",
+    "registerLink": "立即注册",
+    "backToLogin": "返回登录",
+    "unavailableTitle": "注册暂未开放",
+    "unavailableMessage": "管理员尚未开放自助注册，请使用已有账号登录。",
+    "ssoRequiredTitle": "需要通过 SSO 登录",
+    "ssoRequiredMessage": "当前工作区已启用强制 SSO 登录，无法通过密码注册。",
+    "errors": {
+      "invalidName": "姓名长度需为 2-60 个字符，且不能包含网址或域名",
+      "invalidEmail": "请输入有效的邮箱地址",
+      "invalidPassword": "密码长度需为 8-70 个字符",
+      "confirmMismatch": "两次输入的密码不一致",
+      "invalidCode": "注册邀请码无效",
+      "invalidCodeRequired": "请输入注册邀请码",
+      "emailExists": "该邮箱已注册，请直接登录或找回密码",
+      "validation": "注册信息有误，请检查填写内容",
+      "registrationDisabled": "注册功能未开放",
+      "unavailable": "注册服务暂不可用，请稍后重试",
+      "failed": "注册失败，请稍后重试"
+    }
+  }
+}

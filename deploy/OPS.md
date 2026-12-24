@@ -2,7 +2,7 @@
 
 ## 1. 环境与端口
 
-- 唯一对外入口：Nginx `3020`（`/` Docmost、`/ai/` 多问智能体、`/mcp` MCP、`/signup` 个人令牌登录签发、`/drawio/` Draw.io 编辑器）。公网通过 Cloudflare Named Tunnel 访问 `https://docs.wattsentry.com.de`，`cloudflared` 容器主动出站连接 `nginx:3020`，无需路由器端口转发或入站端口；`APP_URL` 与隧道 Token（`CLOUDFLARE_TUNNEL_TOKEN`）配置在 `deploy/.env`。
+- 唯一对外入口：Nginx `3020`（`/` Docmost、`/ai/` 多问智能体、`/mcp` MCP、`/signup` 个人令牌登录签发、`/api/register` 新用户注册接口（限流）、`/register` 站点注册页、`/drawio/` Draw.io 编辑器）。公网通过 Cloudflare Named Tunnel 访问 `https://docs.wattsentry.com.de`，`cloudflared` 容器主动出站连接 `nginx:3020`，无需路由器端口转发或入站端口；`APP_URL` 与隧道 Token（`CLOUDFLARE_TUNNEL_TOKEN`）配置在 `deploy/.env`。
 - 内部服务仅容器网络可达：ai-service `3050`、mcp-service `3060`、editing-proxy `3052`；Draw.io 编辑器 `8080`、无头渲染 `8082`；Docmost `3000` 与 Langfuse `3030` 仅绑定 `127.0.0.1`。
 - 密钥只存放在 `deploy/.env`（权限 600、已 gitignore）与令牌存储文件（权限 600），不写入仓库、镜像或插件配置。
 - 界面语言：Docmost 原生支持简体中文，用户在 `Settings > Preferences > Language` 选择「中文 (简体)」，管理员在 `Settings > General > Default language` 设置工作区默认语言；AI 助教面板与入口文案内置简体中文/英文资源，跟随用户界面语言切换（缺少翻译时回退英文）。
@@ -66,3 +66,18 @@ bash scripts/token-rotation-drill.sh
 - DBeaver 新建 PostgreSQL 连接：Host `127.0.0.1`，Port `5432`，Database `docmost`，User `docmost`，Password 取自 `deploy/.env` 的 `DB_PASSWORD`；SSL 关闭。
 - 停止转发：`docker rm -f docmost-db-proxy`。
 - 若未来需要 Docker 原生端口映射，可在 `docker compose` 的 `db` 服务添加 `ports: ["127.0.0.1:5432:5432"]` 并重建 `db`；重建前请先移除转发容器避免端口冲突。
+
+## 9. 新用户自助注册
+
+- 入口：前端 `/register` 注册页与登录页注册链接；接口为 Nginx 同源 `/api/register`（`GET` 返回 `{enabled, requiresCode}`，`POST` 提交注册），转发到 mcp-service。`/signup` 仍为个人 MCP 令牌登录页，二者互不影响。
+- 配置：`REGISTRATION_ENABLED=false` 为安全默认值，在 `deploy/.env` 设为 `true` 后重启 mcp-service 开启；可选 `REGISTRATION_CODE` 设置注册邀请码（服务端常量时间比较）。mcp-service 同时读取 `DOCMOST_ADMIN_EMAIL` 与 `DOCMOST_ADMIN_PASSWORD`（与 editing-proxy 共用），管理员须具备成员管理权限。
+- 开启与验证：
+  ```bash
+  cd deploy
+  docker compose --env-file .env -f docker-compose.yml up -d mcp-service nginx
+  curl -fsS http://127.0.0.1:3020/api/register
+  ```
+  返回 `{"enabled":true,"requiresCode":...}` 即生效；关闭注册时将 `REGISTRATION_ENABLED=false` 并重启 mcp-service 即可，前端入口会随配置隐藏，已有账号不受影响。
+- 限流与安全：网关对 `/api/register` 按客户端来源限制 `5r/m`、`burst=3`，超限返回 429，上游失败返回可读 502 JSON。新用户固定为 `member` 角色；接口不记录明文密码，错误响应不包含管理员凭据或内部细节。公网暴露环境下建议同时设置 `REGISTRATION_CODE`。
+- 管理员凭据轮换：`DOCMOST_ADMIN_PASSWORD` 同时影响 editing-proxy 与注册接口；修改 `deploy/.env` 后需重建这两个服务（`docker compose ... up -d editing-proxy mcp-service`），并重启 mcp-service 清除内存中的管理员会话。
+- 审计与邮件差异：注册通过管理员创建临时邀请并接受邀请完成，审计记录来源表现为邀请（接受时记录 `USER_CREATED`）；自托管未配置 SMTP 时邮件驱动为 `log`，不会真正发出邀请邮件，失败时临时邀请会被撤销清理。自托管下不强制邮箱验证。
