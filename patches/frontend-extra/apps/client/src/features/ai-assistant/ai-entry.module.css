@@ -1,0 +1,77 @@
+.entry {
+  display: inline-flex;
+  align-items: center;
+  gap: rem(7px);
+  padding: rem(4px) rem(9px) rem(4px) rem(5px);
+  border: 0;
+  border-radius: rem(9px);
+  background: transparent;
+  color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-1));
+  font-family: inherit;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease;
+
+  @mixin hover {
+    background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 1px;
+  }
+}
+
+.entry[data-variant="icon"] {
+  padding: rem(3px);
+  border-radius: rem(9px);
+}
+
+.entry[data-variant="floating"] {
+  position: fixed;
+  right: rem(16px);
+  bottom: rem(24px);
+  z-index: 300;
+  padding: rem(3px);
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-5));
+  background: light-dark(var(--mantine-color-body), var(--mantine-color-dark-7));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+
+  @mixin hover {
+    background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  }
+}
+
+:global(body.ai-panel-open) .entry[data-variant="floating"] {
+  right: calc(var(--ai-panel-width) + 16px);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: rem(28px);
+  height: rem(28px);
+  flex-shrink: 0;
+  border-radius: rem(8px);
+  background: light-dark(#e8f1ff, rgba(43, 122, 241, 0.22));
+  color: #2b7af1;
+}
+
+:global([data-mantine-color-scheme="dark"]) .icon {
+  color: #74a9ff;
+}
+
+.label {
+  padding-right: rem(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry {
+    transition: none;
+  }
+}

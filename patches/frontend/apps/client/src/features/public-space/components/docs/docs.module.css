@@ -323,16 +323,6 @@
   }
 }
 
-.aiEntry {
-  border: 1px solid var(--docs-border);
-  background: transparent;
-  color: var(--docs-fg);
-  border-radius: var(--docs-radius);
-  font-size: 12px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-
 .article {
   max-width: var(--docs-content-max);
   margin-inline: auto;

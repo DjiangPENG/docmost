@@ -59,8 +59,10 @@ class StoredMessage:
     name: str | None = None
     created_at: float = 0.0
 
-    def to_llm_message(self) -> dict:
+    def to_llm_message(self, include_meta: bool = False) -> dict:
         msg: dict = {"role": self.role, "content": self.content}
+        if include_meta:
+            msg["id"] = self.id
         if self.reasoning_content:
             msg["reasoning_content"] = self.reasoning_content
         if self.tool_calls:
@@ -105,7 +107,7 @@ class SessionStore(Protocol):
     def list_sessions(self, user_id: str) -> list[SessionRecord]: ...
     def get_session(self, session_id: str, user_id: str) -> SessionRecord: ...
     def add_message(self, session_id: str, message: dict) -> StoredMessage: ...
-    def get_messages(self, session_id: str, user_id: str) -> list[dict]: ...
+    def get_messages(self, session_id: str, user_id: str, include_meta: bool = False) -> list[dict]: ...
     def set_feedback(self, user_id: str, message_id: str, value: str) -> None: ...
     def get_feedback(self, user_id: str, message_id: str) -> str | None: ...
     def cleanup_expired(self, days: int = RETENTION_DAYS, now: float | None = None) -> int: ...
@@ -164,10 +166,14 @@ class MemorySessionStore:
             self.sessions[session_id].updated_at = stored.created_at
         return stored
 
-    def get_messages(self, session_id: str, user_id: str) -> list[dict]:
+    def get_messages(
+        self, session_id: str, user_id: str, include_meta: bool = False
+    ) -> list[dict]:
         self.get_session(session_id, user_id)
         stored = self.messages.get(session_id, [])
-        pruned = prune_messages([m.to_llm_message() for m in stored])
+        pruned = prune_messages(
+            [m.to_llm_message(include_meta=include_meta) for m in stored]
+        )
         return pruned
 
     def save_turn(self, session_id: str, messages: list[dict]) -> None:
@@ -301,16 +307,20 @@ class PostgresSessionStore:
             conn.commit()
         return stored
 
-    def get_messages(self, session_id: str, user_id: str) -> list[dict]:
+    def get_messages(
+        self, session_id: str, user_id: str, include_meta: bool = False
+    ) -> list[dict]:
         self.get_session(session_id, user_id)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT role, content, reasoning_content, tool_calls, tool_call_id, name FROM ai_messages WHERE session_id=%s ORDER BY created_at, id",
+                "SELECT role, content, reasoning_content, tool_calls, tool_call_id, name, id FROM ai_messages WHERE session_id=%s ORDER BY created_at, id",
                 (session_id,),
             ).fetchall()
         messages = []
-        for role, content, reasoning, tool_calls, tool_call_id, name in rows:
+        for role, content, reasoning, tool_calls, tool_call_id, name, message_id in rows:
             msg = {"role": role, "content": content}
+            if include_meta and message_id:
+                msg["id"] = str(message_id)
             if reasoning:
                 msg["reasoning_content"] = reasoning
             if tool_calls:

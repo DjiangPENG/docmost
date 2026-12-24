@@ -1,0 +1,55 @@
+{
+  "aiAssistant": {
+    "entryLabel": "AI 助教",
+    "title": "AI 助教",
+    "close": "关闭 AI 助教",
+    "welcome": "你好，我是「AI 助教」。可以检索文档库、读取页面全文、联网搜索、执行小段 Python；老师登录后还能新建/追加文档。试着问我关于当前文档或知识库的问题。",
+    "session": {
+      "label": "会话",
+      "current": "当前会话",
+      "new": "新会话",
+      "loadFailed": "会话列表加载失败，请稍后重试。",
+      "messagesFailed": "历史消息加载失败。"
+    },
+    "thinking": {
+      "label": "思考强度",
+      "none": "无",
+      "low": "低",
+      "high": "高",
+      "max": "最高"
+    },
+    "composer": {
+      "placeholder": "输入问题，Enter 发送，Shift+Enter 换行"
+    },
+    "actions": {
+      "copy": "复制",
+      "copied": "已复制",
+      "like": "赞",
+      "dislike": "踩",
+      "read": "朗读",
+      "stopRead": "停止朗读",
+      "share": "分享",
+      "regenerate": "重新生成",
+      "stop": "停止生成",
+      "send": "发送",
+      "close": "关闭"
+    },
+    "status": {
+      "thinking": "思考过程",
+      "generating": "生成中…",
+      "thinkingPending": "正在思考…",
+      "interrupted": "回答已中断，可点击重新生成继续。",
+      "stopped": "已停止生成。",
+      "error": "生成失败",
+      "requestFailed": "请求失败 ({{status}})",
+      "conflict": "该会话正在生成回复，请等待当前回答结束。",
+      "streamUnsupported": "浏览器不支持流式响应",
+      "loadFailed": "请求失败"
+    },
+    "tools": {
+      "running": "进行中",
+      "ok": "成功",
+      "failed": "失败"
+    }
+  }
+}

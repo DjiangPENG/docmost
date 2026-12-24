@@ -35,6 +35,7 @@ import {
 import { NotificationPopover } from "@/features/notification/components/notification-popover.tsx";
 import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
 import PageHeader from "@/features/page/components/header/page-header.tsx";
+import AiAssistantEntry from "@/features/ai-assistant/ai-entry.tsx";
 
 const links = [
   { link: APP_ROUTE.HOME, label: "Home" },
@@ -167,14 +168,12 @@ export function AppHeader() {
               </Tooltip>
             </>
           )}
-          <UnstyledButton
-            type="button"
-            className={classes.link}
-            visibleFrom="sm"
-            onClick={() => window.dispatchEvent(new Event("docmost-ai-toggle"))}
-          >
-             AI 助教
-          </UnstyledButton>
+          <Box visibleFrom="sm">
+            <AiAssistantEntry variant="header" />
+          </Box>
+          <Box hiddenFrom="sm">
+            <AiAssistantEntry variant="icon" />
+          </Box>
           <NotificationPopover />
           {isCloud() && isTrial && trialDaysLeft !== 0 && (
             <Badge

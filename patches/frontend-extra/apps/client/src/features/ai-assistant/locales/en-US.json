@@ -1,0 +1,55 @@
+{
+  "aiAssistant": {
+    "entryLabel": "AI Assistant",
+    "title": "AI Assistant",
+    "close": "Close AI Assistant",
+    "welcome": "Hi, I'm the AI Assistant. I can search the document library, read full pages, search the web, and run short Python snippets. Signed-in teachers can also create or append documents. Try asking me about the current document or knowledge base.",
+    "session": {
+      "label": "Session",
+      "current": "Current session",
+      "new": "New session",
+      "loadFailed": "Failed to load sessions. Please try again later.",
+      "messagesFailed": "Failed to load conversation history."
+    },
+    "thinking": {
+      "label": "Thinking level",
+      "none": "None",
+      "low": "Low",
+      "high": "High",
+      "max": "Max"
+    },
+    "composer": {
+      "placeholder": "Ask a question. Enter to send, Shift+Enter for a new line"
+    },
+    "actions": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "like": "Like",
+      "dislike": "Dislike",
+      "read": "Read aloud",
+      "stopRead": "Stop reading",
+      "share": "Share",
+      "regenerate": "Regenerate",
+      "stop": "Stop generating",
+      "send": "Send",
+      "close": "Close"
+    },
+    "status": {
+      "thinking": "Thinking process",
+      "generating": "Generating…",
+      "thinkingPending": "Thinking…",
+      "interrupted": "The answer was interrupted. Click regenerate to continue.",
+      "stopped": "Generation stopped.",
+      "error": "Generation failed",
+      "requestFailed": "Request failed ({{status}})",
+      "conflict": "This session is already generating a response. Please wait for it to finish.",
+      "streamUnsupported": "This browser does not support streaming responses",
+      "loadFailed": "Request failed"
+    },
+    "tools": {
+      "running": "running",
+      "ok": "done",
+      "failed": "failed"
+    }
+  }
+}

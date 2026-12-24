@@ -281,7 +281,12 @@ def create_app(
         session_id: str, request: Request, user: AuthUser = Depends(get_current_user)
     ):
         load_session(request, session_id, user)
-        return {"messages": request.app.state.session_store.get_messages(session_id, user.user_id)}
+        store = request.app.state.session_store
+        messages = store.get_messages(session_id, user.user_id, include_meta=True)
+        for message in messages:
+            if message.get("role") == "assistant" and message.get("id"):
+                message["feedback"] = store.get_feedback(user.user_id, message["id"])
+        return {"messages": messages}
 
     @app.post("/ai/sessions/{session_id}/feedback")
     async def submit_feedback(

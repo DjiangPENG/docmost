@@ -148,6 +148,12 @@ def test_feedback_and_session_isolation():
         headers=headers,
     )
     assert resp.status_code == 200
+    history = client.get(
+        f"/ai/sessions/{session['id']}/messages", headers=headers
+    ).json()["messages"]
+    assistant = [item for item in history if item["role"] == "assistant"][-1]
+    assert assistant["id"] == message_id
+    assert assistant["feedback"] == "down"
     other = {"Authorization": f"Bearer {make_token(sub='u2')}"}
     assert client.get(f"/ai/sessions/{session['id']}/messages", headers=other).status_code == 403
     assert (

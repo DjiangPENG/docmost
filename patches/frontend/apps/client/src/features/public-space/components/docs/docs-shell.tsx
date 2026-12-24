@@ -25,6 +25,7 @@ import { SearchMobileControl } from "@/features/search/components/search-control
 import AnnouncementBanners from "@/ee/announcement/components/announcement-banners.tsx";
 import styles from "./docs.module.css";
 import AiAssistantPanel from "@/features/ai-assistant/ai-panel";
+import AiAssistantEntry from "@/features/ai-assistant/ai-entry.tsx";
 import { extractPageSlugId } from "@/lib";
 
 const MemoizedDocsSidebarTree = React.memo(DocsSidebarTree);
@@ -143,13 +144,7 @@ export default function DocsShell({
                 </span>
               )}
 
-              <button
-                type="button"
-                className={styles.aiEntry}
-                onClick={() => window.dispatchEvent(new Event("docmost-ai-toggle"))}
-              >
-                AI 助教
-              </button>
+              <AiAssistantEntry variant="icon" />
               <DocsThemeToggle />
             </div>
           </div>

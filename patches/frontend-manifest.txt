@@ -6,6 +6,7 @@ apps/client/src/components/layouts/global/layout.tsx
 apps/client/src/components/layouts/global/aside.tsx
 apps/client/src/components/layouts/global/global-app-shell.tsx
 apps/client/src/components/layouts/global/app-header.tsx
+apps/client/src/features/page/components/header/page-header.tsx
 apps/client/src/components/layouts/global/app-header.module.css
 apps/client/src/components/layouts/global/global-sidebar.module.css
 apps/client/src/components/layouts/global/app-shell.module.css

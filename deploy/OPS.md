@@ -5,6 +5,7 @@
 - 唯一对外入口：Nginx `3020`（`/` Docmost、`/ai/` 多问智能体、`/mcp` MCP、`/signup` 个人令牌登录签发、`/drawio/` Draw.io 编辑器）。
 - 内部服务仅容器网络可达：ai-service `3050`、mcp-service `3060`、editing-proxy `3052`；Draw.io 编辑器 `8080`、无头渲染 `8082`；Docmost `3000` 与 Langfuse `3030` 仅绑定 `127.0.0.1`。
 - 密钥只存放在 `deploy/.env`（权限 600、已 gitignore）与令牌存储文件（权限 600），不写入仓库、镜像或插件配置。
+- 界面语言：Docmost 原生支持简体中文，用户在 `Settings > Preferences > Language` 选择「中文 (简体)」，管理员在 `Settings > General > Default language` 设置工作区默认语言；AI 助教面板与入口文案内置简体中文/英文资源，跟随用户界面语言切换（缺少翻译时回退英文）。
 
 ## 2. 健康检查与探针
 
