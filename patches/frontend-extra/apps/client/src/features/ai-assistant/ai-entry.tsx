@@ -20,7 +20,7 @@ export default function AiAssistantEntry({
   className,
   onOpen,
 }: AiAssistantEntryProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("aiAssistant");
   const label = t("aiAssistant.entryLabel");
   const showLabel = variant === "header";
 

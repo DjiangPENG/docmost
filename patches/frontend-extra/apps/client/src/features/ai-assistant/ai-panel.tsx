@@ -146,7 +146,7 @@ function MessageActions({
   feedback,
   onFeedback,
 }: MessageActionsProps) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation("aiAssistant");
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const copyTimer = useRef<number | null>(null);
@@ -302,7 +302,7 @@ function MessageActions({
 }
 
 function WelcomeMessage() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("aiAssistant");
   const text = t("aiAssistant.welcome");
   return (
     <div className="ai-message ai-message-assistant ai-welcome-message">
@@ -329,7 +329,7 @@ function AssistantMessage({
   onRegenerate,
   onMarkdownClick,
 }: AssistantMessageProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("aiAssistant");
   const html = useMemo(() => renderAssistantMarkdown(message.content), [message.content]);
   const showRegenerate =
     isLast && !busy && !message.streaming && (message.interrupted || message.stopped || Boolean(message.error));
@@ -407,7 +407,7 @@ function AssistantMessage({
 
 export default function AiAssistantPanel({ pageId }: { pageId?: string }) {
   const pageKey = pageId || "global";
-  const { t } = useTranslation();
+  const { t } = useTranslation("aiAssistant");
   const navigate = useNavigate();
   const [open, setOpen] = useState(panelOpenGlobal);
   const [messages, setMessages] = useState<ChatMessage[]>(
