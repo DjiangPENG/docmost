@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "protocol_id": "w3-three-arm-eval-v1",
+  "arms": {
+    "search_only": {
+      "query_mode": "off",
+      "description": "filtered source snapshot only; no Wiki index"
+    },
+    "wiki_plus_search": {
+      "query_mode": "prefer"
+    },
+    "wiki_only": {
+      "query_mode": "wiki_only"
+    }
+  },
+  "legacy_arms": ["search_only", "wiki_plus_search"],
+  "top_k": 8,
+  "max_answer_chars": 4000,
+  "baselines": ["lexical_top1", "hash_embedding_top1"],
+  "judge": {
+    "prompt_version": "llm-wiki-eval-judge-v1",
+    "rubric_version": "eval-rubric-v1",
+    "provisional": true
+  },
+  "metrics": {
+    "accuracy": {
+      "denominator": "all_items",
+      "missing_verdict": "incorrect"
+    },
+    "citation_support": {
+      "denominator": "all_items",
+      "missing_citation": "unsupported"
+    },
+    "gold_coverage": {
+      "aggregation": "macro_item_mean",
+      "matching": "id_plus_optional_section"
+    },
+    "mcnemar": {
+      "method": "mcnemar_exact_two_sided",
+      "alpha": 0.05,
+      "primary_comparison": ["wiki_plus_search", "search_only"]
+    }
+  }
+}

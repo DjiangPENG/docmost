@@ -7,6 +7,7 @@ from app.agent.llm import (
 from app.agent.prompt import (
     INSUFFICIENT_REPLY,
     NO_RESULT_REPLY,
+    build_context_block,
     build_messages,
     compose_answer,
 )
@@ -110,3 +111,33 @@ def test_build_messages_contains_history_roles():
     )
     assert messages[0]["role"] == "system"
     assert any(m["content"] == "旧问题" for m in messages[1:-1])
+
+
+def test_context_includes_related_pages_only_when_present():
+    related_hit = SearchHit(
+        page_id="p1",
+        title="Milvus",
+        section_path="Milvus › 概述",
+        url="/s/general/p/p1",
+        text="Milvus 是向量数据库。",
+        score=1.0,
+        related=[
+            {
+                "page_id": "p2",
+                "title": "RAG",
+                "url": "/s/general/p/p2",
+                "relation": "outgoing",
+                "kind": "mention",
+            }
+        ],
+    )
+    block = build_context_block([related_hit])
+    assert "相关页面：RAG (/s/general/p/p2)" in block
+    messages = build_messages("问题", [related_hit])
+    assert "相关页面：RAG (/s/general/p/p2)" in messages[-1]["content"]
+
+    plain_hit = _hit()
+    plain_block = build_context_block([plain_hit])
+    assert "相关页面" not in plain_block
+    plain_messages = build_messages("问题", [plain_hit])
+    assert "相关页面" not in plain_messages[-1]["content"]

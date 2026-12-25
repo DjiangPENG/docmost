@@ -1,3 +1,4 @@
+import json
 import time
 
 import jwt
@@ -325,3 +326,81 @@ def test_tool_specs_have_parameters_and_history_uses_openai_format():
     assert call["type"] == "function"
     assert call["function"]["name"] == "read_page"
     assert "p1" in call["function"]["arguments"]
+
+
+def test_search_docs_tool_returns_related_pages():
+    from app.links import LinkGraph, LinkPage
+
+    graph = LinkGraph()
+    graph.rebuild(
+        [
+            LinkPage(
+                id="p1",
+                title="入职指南",
+                slug_id="p1",
+                workspace_id="w1",
+                space_id="s1",
+                space_slug="s1",
+                content={
+                    "type": "doc",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {
+                                    "type": "mention",
+                                    "attrs": {
+                                        "entityType": "page",
+                                        "entityId": "p2",
+                                        "slugId": "p2",
+                                    },
+                                }
+                            ],
+                        }
+                    ],
+                },
+            ),
+            LinkPage(
+                id="p2",
+                title="权限申请",
+                slug_id="p2",
+                workspace_id="w1",
+                space_id="s1",
+                space_slug="s1",
+            ),
+        ]
+    )
+    seen = {}
+
+    def llm(messages, tool_specs, thinking_level):
+        tool_messages = [m for m in messages if m.get("role") == "tool"]
+        if not tool_messages:
+            return {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "c1",
+                        "name": "search_docs",
+                        "arguments": {"query": "第 1 天"},
+                    }
+                ],
+            }
+        seen["tool_content"] = tool_messages[-1]["content"]
+        return {"content": "回答"}
+
+    app, _, _ = make_app(llm=llm, link_graph=graph)
+    client = TestClient(app)
+    headers = {"Authorization": f"Bearer {make_token()}"}
+    resp = client.post("/ai/chat", json={"message": "第 1 天做什么"}, headers=headers)
+    assert resp.status_code == 200
+    events = parse_sse_events(resp.text)
+    assert events[-1][0] == "done"
+
+    tool_payload = json.loads(seen["tool_content"])
+    assert tool_payload["ok"] is True
+    sources = tool_payload["result"]
+    assert sources and sources[0]["page_id"] == "p1"
+    related = sources[0]["related"]
+    assert related[0]["page_id"] == "p2"
+    assert related[0]["title"] == "权限申请"
+    assert related[0]["url"] == "/s/s1/p/p2"

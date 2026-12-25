@@ -1,6 +1,6 @@
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from .models import Chunk, SearchHit
@@ -54,6 +54,7 @@ class Retriever:
         allowed_page_ids: set[str] | None = None,
         max_per_page: int = 3,
         native_search: Callable[[str], list[dict]] | None = None,
+        related_provider: Callable[[str], list[dict]] | None = None,
     ) -> list[SearchHit]:
         terms = tokenize(query)
         candidates: list[tuple[float, int]] = []
@@ -119,4 +120,16 @@ class Retriever:
                         space_id=item.get("space_id", ""),
                     )
                 )
+
+        if related_provider is not None:
+            enriched: list[SearchHit] = []
+            for hit in hits:
+                try:
+                    related = related_provider(hit.page_id) or []
+                except Exception:
+                    related = []
+                if related:
+                    hit = replace(hit, related=list(related))
+                enriched.append(hit)
+            hits = enriched
         return hits

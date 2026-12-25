@@ -37,13 +37,31 @@ class FakeDocmost:
     def list_pages(self, space_id="", session_token=""):
         return [{"id": "p1", "title": "页面"}]
 
-    def read_page(self, page_id, session_token=""):
+    def read_page(self, page_id, session_token="", format="markdown"):
         if page_id not in self.pages:
             raise DocmostError("not found", 404)
         return self.pages[page_id]
 
     def search_pages(self, query, session_token=""):
         return [{"id": "p1", "title": query}]
+
+    def get_page_links(self, page_id, session_token=""):
+        if page_id not in self.pages:
+            raise DocmostError("not found", 404)
+        return {
+            "page_id": page_id,
+            "title": "页面",
+            "incoming": [
+                {
+                    "page_id": "p0",
+                    "title": "上级",
+                    "slug_id": "parent",
+                    "url": "/s/general/p/parent",
+                    "kind": "hierarchy",
+                }
+            ],
+            "outgoing": [],
+        }
 
     def _guard_write(self):
         if self.deny_write:
@@ -123,12 +141,14 @@ def test_token_revocation_and_cli_list_does_not_leak(tmp_path, capsys, monkeypat
         TokenStore(tmp_path / "tokens.json", secret="").ensure_service_token("svc-secret")
 
 
-def test_eleven_tools_registered(tmp_path):
+def test_twelve_tools_registered(tmp_path):
     store = make_store(tmp_path)
     server = create_mcp_server(store, McpTools(store, FakeDocmost()))
     tools = server._tool_manager.list_tools()
     names = {t.name for t in tools}
-    assert len(names) == 11
+    assert len(names) == 12
+    assert len(READ_TOOL_NAMES) == 6
+    assert "get_page_links" in names
     assert set(READ_TOOL_NAMES).issubset(names)
     assert set(WRITE_TOOL_NAMES).issubset(names)
 
@@ -141,6 +161,9 @@ def test_read_tools_with_service_token_and_write_denied(tmp_path):
     record = store.authenticate(raw_service)
     assert tools.list_spaces(record) == [{"id": "s1", "name": "空间"}]
     assert tools.read_page(record, "p1")["content"].startswith("原文")
+    links = tools.get_page_links(record, "p1")
+    assert links["page_id"] == "p1"
+    assert links["incoming"][0]["kind"] == "hierarchy"
     with pytest.raises(PermissionError) as exc:
         tools.create_page(record, "标题", "s1", "内容")
     assert exc.value.status_code == 401
@@ -148,8 +171,10 @@ def test_read_tools_with_service_token_and_write_denied(tmp_path):
     assert "p2" not in docmost.pages
 
     _, raw_team = store.add_token("team", TEAM_READONLY)
+    team_record = store.authenticate(raw_team)
+    assert tools.get_page_links(team_record, "p1")["page_id"] == "p1"
     with pytest.raises(PermissionError) as exc:
-        tools.append_to_page(store.authenticate(raw_team), "p1", "新增")
+        tools.append_to_page(team_record, "p1", "新增")
     assert exc.value.status_code == 401
 
 
@@ -382,6 +407,326 @@ def test_docmost_invitation_client_methods(monkeypatch):
     client.revoke_invitation("inv1", session_token=session)
     assert calls[-1]["url"] == "http://docmost:3000/api/workspace/invites/revoke"
     assert calls[-1]["json"] == {"invitationId": "inv1"}
+
+
+def _pm_doc(*nodes):
+    return {"type": "doc", "content": [{"type": "paragraph", "content": list(nodes)}]}
+
+
+def _pm_mention(entity_id, slug_id):
+    return {
+        "type": "mention",
+        "attrs": {
+            "entityType": "page",
+            "entityId": entity_id,
+            "slugId": slug_id,
+        },
+    }
+
+
+def _pm_link(text, href):
+    return {
+        "type": "text",
+        "text": text,
+        "marks": [{"type": "link", "attrs": {"href": href}}],
+    }
+
+
+def test_docmost_get_page_links_classifies_links_and_hierarchy(monkeypatch):
+    from app.docmost import DocmostClient
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    pages = {
+        "p1": {
+            "id": "p1",
+            "title": "入职指南",
+            "slugId": "guide",
+            "spaceId": "s1",
+            "parentPageId": "p0",
+            "space": {"id": "s1", "slug": "general", "name": "综合"},
+            "content": _pm_doc(
+                _pm_mention("p2", "approval"),
+                _pm_link("运行手册", "/s/general/p/runbook-ops"),
+                _pm_link("外部文档", "https://example.com/x"),
+            ),
+        },
+        "p0": {
+            "id": "p0",
+            "title": "总览",
+            "slugId": "home",
+            "spaceId": "s1",
+            "space": {"id": "s1", "slug": "general"},
+            "content": _pm_doc(),
+        },
+        "p2": {
+            "id": "p2",
+            "title": "权限申请",
+            "slugId": "approval",
+            "spaceId": "s1",
+            "content": _pm_doc(_pm_mention("p1", "guide")),
+        },
+        "p3": {
+            "id": "p3",
+            "title": "运行手册",
+            "slugId": "ops",
+            "spaceId": "s1",
+            "content": _pm_doc(_pm_link("入职指南", "/s/general/p/guide")),
+        },
+    }
+    incoming_items = [
+        {
+            "id": "p2",
+            "slugId": "approval",
+            "title": "权限申请",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+        {
+            "id": "p3",
+            "slugId": "ops",
+            "title": "运行手册",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+        {
+            "id": "p4",
+            "slugId": "gone",
+            "title": "已归档",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+    ]
+    outgoing_items = [
+        {
+            "id": "p2",
+            "slugId": "approval",
+            "title": "权限申请",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+        {
+            "id": "p3",
+            "slugId": "ops",
+            "title": "运行手册",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+        {
+            "id": "p5",
+            "slugId": "other",
+            "title": "其他页面",
+            "spaceId": "s1",
+            "space": {"slug": "general"},
+        },
+    ]
+
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
+        calls.append({"url": url, "headers": headers or {}, "json": json})
+        path = url.replace("http://docmost:3000", "")
+        if path == "/api/pages/info":
+            page_id = (json or {}).get("pageId")
+            if page_id in pages:
+                return FakeResponse({"data": pages[page_id]})
+            if page_id == "p4":
+                return FakeResponse({}, 500)
+            return FakeResponse({}, 404)
+        if path == "/api/pages/backlinks":
+            direction = (json or {}).get("direction")
+            items = incoming_items if direction == "incoming" else outgoing_items
+            return FakeResponse({"data": {"items": items}})
+        if path == "/api/pages/sidebar-pages":
+            return FakeResponse(
+                {
+                    "data": {
+                        "items": [
+                            {
+                                "id": "c1",
+                                "title": "子页面",
+                                "slugId": "child",
+                                "parentPageId": "p1",
+                                "spaceId": "s1",
+                                "space": {"slug": "general"},
+                            }
+                        ]
+                    }
+                }
+            )
+        raise AssertionError(f"unexpected url {url}")
+
+    monkeypatch.setattr("app.docmost.httpx.post", fake_post)
+    client = DocmostClient(base_url="http://docmost:3000")
+    result = client.get_page_links("p1", session_token="session-1")
+
+    assert result["page_id"] == "p1"
+    assert result["title"] == "入职指南"
+    incoming = {item["page_id"]: item for item in result["incoming"]}
+    assert incoming["p0"]["kind"] == "hierarchy"
+    assert incoming["p0"]["url"] == "/s/general/p/home"
+    assert incoming["p2"]["kind"] == "mention"
+    assert incoming["p2"]["title"] == "权限申请"
+    assert incoming["p2"]["slug_id"] == "approval"
+    assert incoming["p2"]["url"] == "/s/general/p/approval"
+    assert incoming["p3"]["kind"] == "link_internal"
+    assert incoming["p4"]["kind"] == "unknown"
+    assert [item["page_id"] for item in result["incoming"]] == [
+        "p0",
+        "p2",
+        "p3",
+        "p4",
+    ]
+
+    outgoing = result["outgoing"]
+    by_id = {item["page_id"]: item for item in outgoing if item["page_id"]}
+    assert by_id["c1"]["kind"] == "hierarchy"
+    assert by_id["p2"]["kind"] == "mention"
+    assert by_id["p3"]["kind"] == "link_internal"
+    assert by_id["p5"]["kind"] == "unknown"
+    plain = [item for item in outgoing if item["kind"] == "link_plain"]
+    assert plain == [
+        {
+            "page_id": "",
+            "title": "外部文档",
+            "slug_id": "",
+            "url": "https://example.com/x",
+            "kind": "link_plain",
+        }
+    ]
+    assert [item["kind"] for item in outgoing] == [
+        "hierarchy",
+        "mention",
+        "link_internal",
+        "unknown",
+        "link_plain",
+    ]
+    assert all(call["headers"].get("Authorization") == "Bearer session-1" for call in calls)
+    assert all(call["url"].startswith("http://docmost:3000/api/") for call in calls)
+    assert not any(
+        call["url"].endswith(("/create", "/update", "/delete")) for call in calls
+    )
+    target_call = next(
+        call
+        for call in calls
+        if call["url"].endswith("/api/pages/info")
+        and call["json"].get("pageId") == "p1"
+    )
+    assert target_call["json"]["format"] == "json"
+
+
+def test_docmost_get_page_links_errors_and_degraded(monkeypatch):
+    from app.docmost import DocmostClient
+
+    class FakeResponse:
+        def __init__(self, payload=None, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    client = DocmostClient(base_url="http://docmost:3000")
+    with pytest.raises(ValueError, match="page_id"):
+        client.get_page_links("")
+
+    monkeypatch.setattr(
+        "app.docmost.httpx.post",
+        lambda *args, **kwargs: FakeResponse({}, 404),
+    )
+    with pytest.raises(DocmostError) as exc:
+        client.get_page_links("missing", session_token="session-1")
+    assert exc.value.status_code == 404
+    assert "页面" not in str(exc.value) or "Page" in str(exc.value)
+
+    monkeypatch.setattr(
+        "app.docmost.httpx.post",
+        lambda *args, **kwargs: FakeResponse({}, 403),
+    )
+    with pytest.raises(PermissionDeniedError) as exc:
+        client.get_page_links("secret", session_token="session-1")
+    assert exc.value.status_code == 403
+
+    pages = {
+        "p1": {
+            "id": "p1",
+            "title": "目标",
+            "slugId": "target",
+            "spaceId": "s1",
+            "parentPageId": "p9",
+            "space": {"slug": "general"},
+            "content": {"type": "doc", "content": []},
+        },
+    }
+
+    def degraded_post(url, headers=None, json=None, timeout=None, **kwargs):
+        path = url.replace("http://docmost:3000", "")
+        if path == "/api/pages/info":
+            page_id = (json or {}).get("pageId")
+            if page_id in pages:
+                return FakeResponse({"data": pages[page_id]})
+            return FakeResponse({}, 403)
+        if path == "/api/pages/backlinks":
+            if (json or {}).get("direction") == "incoming":
+                return FakeResponse(
+                    {
+                        "data": {
+                            "items": [
+                                {
+                                    "id": "p4",
+                                    "slugId": "gone",
+                                    "title": "隐藏来源",
+                                    "spaceId": "s1",
+                                }
+                            ]
+                        }
+                    }
+                )
+            return FakeResponse({"data": {"items": []}})
+        if path == "/api/pages/sidebar-pages":
+            return FakeResponse({}, 500)
+        raise AssertionError(f"unexpected url {url}")
+
+    monkeypatch.setattr("app.docmost.httpx.post", degraded_post)
+    result = client.get_page_links("p1", session_token="session-1")
+    assert result["incoming"] == [
+        {
+            "page_id": "p4",
+            "title": "隐藏来源",
+            "slug_id": "gone",
+            "url": "/s/general/p/gone",
+            "kind": "unknown",
+        }
+    ]
+    assert result["outgoing"] == []
+
+
+def test_plugin_docs_match_twelve_tool_list():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    docs = {
+        "skill": root
+        / "plugins"
+        / "docmost-ai"
+        / "skills"
+        / "docmost-ai"
+        / "SKILL.md",
+        "plugin_readme": root / "plugins" / "docmost-ai" / "README.md",
+        "service_readme": root / "mcp-service" / "README.md",
+    }
+    for name, path in docs.items():
+        text = path.read_text(encoding="utf-8")
+        assert "12" in text, name
+        for tool_name in (*READ_TOOL_NAMES, *WRITE_TOOL_NAMES):
+            assert tool_name in text, f"{name} missing {tool_name}"
+        assert "get_page_links" in text
 
 
 def test_registration_config_and_code_verification():

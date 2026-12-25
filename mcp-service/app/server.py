@@ -109,6 +109,10 @@ def create_mcp_server(
     def search_pages(query: str) -> list:
         return _run(tools.search_pages, _require_token(), query=query)
 
+    @mcp.tool(name="get_page_links", description="查询指定页面的入链、出链与层级父子页（只读）")
+    def get_page_links(page_id: str) -> dict:
+        return _run(tools.get_page_links, _require_token(), page_id=page_id)
+
     @mcp.tool(name="create_page", description="创建页面（需管理员个人令牌）")
     def create_page(title: str, space_id: str, content: str = "", parent_page_id: str = "") -> dict:
         return _run(

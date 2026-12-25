@@ -18,7 +18,7 @@ source ~/.bashrc
 
 ## 验证
 
-在 Claude Code 中加载本插件并执行工具列表，应看到 11 个工具：`whoami`、`list_spaces`、`list_pages`、`read_page`、`search_pages`、`create_page`、`update_page`、`append_to_page`、`rewrite_page_section`、`upload_attachment`、`generate_diagram`。
+在 Claude Code 中加载本插件并执行工具列表，应看到 12 个工具：`whoami`、`list_spaces`、`list_pages`、`read_page`、`search_pages`、`get_page_links`、`create_page`、`update_page`、`append_to_page`、`rewrite_page_section`、`upload_attachment`、`generate_diagram`。
 
 ## 说明
 

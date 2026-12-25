@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "dataset_kind": "blind",
+  "dataset_version": "fixture-blind-v1",
+  "origin": "fixture",
+  "protocol_id": "w3-three-arm-eval-v1",
+  "created_at": "2026-12-25T00:00:00Z",
+  "frozen_at": null,
+  "corpus_scope": "synthetic fixture corpus; not real course content",
+  "provenance": {
+    "generation": {
+      "method": "synthetic fixture authored for tool validation",
+      "source": "fixture-corpus-v1",
+      "generated_by": "fixture-author",
+      "at": "2026-12-25T00:00:00Z"
+    },
+    "annotation": {
+      "process": "two independent synthetic annotation passes",
+      "annotators": ["annotator_a", "annotator_b"]
+    },
+    "adjudication": {
+      "process": "synthetic owner adjudication",
+      "adjudicator": "owner",
+      "criteria": "gold refs and key points"
+    }
+  },
+  "items": [
+    {
+      "id": "B-M-001",
+      "category": "multi_doc",
+      "question": "alpha 实验使用什么试剂，beta 原理依赖什么催化剂？",
+      "gold_answer": "alpha 实验使用蓝瓶试剂，beta 原理依赖绿瓶催化剂。",
+      "gold_points": ["蓝瓶试剂", "绿瓶催化剂"],
+      "gold_refs": [
+        {"page_id": "src-alpha", "wiki_page_id": "", "title": "课程 Alpha", "section": "实验步骤"},
+        {"page_id": "src-beta", "wiki_page_id": "", "title": "课程 Beta", "section": "原理"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "src-beta"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "src-beta"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-alpha", "src-beta"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "B-M-002",
+      "category": "multi_doc",
+      "question": "beta 步骤中蓝瓶试剂和绿瓶催化剂的顺序是什么？",
+      "gold_answer": "beta 步骤先加入绿瓶催化剂，再加入蓝瓶试剂。",
+      "gold_points": ["先加入绿瓶催化剂", "再加入蓝瓶试剂"],
+      "gold_refs": [
+        {"page_id": "src-beta", "wiki_page_id": "", "title": "课程 Beta", "section": "步骤"},
+        {"page_id": "p-wiki-pub-beta", "wiki_page_id": "wiki-pub-beta", "title": "Beta 整理", "section": "步骤"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-beta", "wiki-pub-beta"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-beta", "wiki-pub-beta"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-beta", "wiki-pub-beta"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "B-S-001",
+      "category": "single_doc",
+      "question": "DeltaOne 属于哪个课程？",
+      "gold_answer": "DeltaOne 属于 gamma 课程。",
+      "gold_points": ["DeltaOne", "gamma 课程"],
+      "gold_refs": [
+        {"page_id": "src-gamma", "wiki_page_id": "", "title": "课程 Gamma", "section": "概述"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-gamma"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-gamma"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-gamma"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "B-S-002",
+      "category": "single_doc",
+      "question": "alpha 实验完成后要做什么？",
+      "gold_answer": "alpha 实验完成后清洗容器并记录结果。",
+      "gold_points": ["清洗容器", "记录结果"],
+      "gold_refs": [
+        {"page_id": "src-alpha", "wiki_page_id": "", "title": "课程 Alpha", "section": "注意事项"},
+        {"page_id": "p-wiki-pub-alpha", "wiki_page_id": "wiki-pub-alpha", "title": "Alpha 整理", "section": "注意事项"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "wiki-pub-alpha"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "wiki-pub-alpha"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-alpha", "wiki-pub-alpha"],
+        "notes": "synthetic fixture adjudication"
+      }
+    }
+  ]
+}

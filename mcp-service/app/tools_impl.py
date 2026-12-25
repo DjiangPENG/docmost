@@ -16,6 +16,7 @@ READ_TOOL_NAMES = (
     "list_pages",
     "read_page",
     "search_pages",
+    "get_page_links",
 )
 WRITE_TOOL_NAMES = (
     "create_page",
@@ -129,6 +130,11 @@ class McpTools:
 
     def search_pages(self, record: TokenRecord | None, query: str) -> list[dict]:
         return self._call_read(record, lambda s: self.docmost.search_pages(query, s))
+
+    def get_page_links(self, record: TokenRecord | None, page_id: str) -> dict:
+        return self._call_read(
+            record, lambda s: self.docmost.get_page_links(page_id, s)
+        )
 
     # Write tools
     def create_page(

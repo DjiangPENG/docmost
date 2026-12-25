@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import os
 from urllib.parse import quote
 import queue
@@ -13,11 +14,12 @@ from pydantic import BaseModel
 
 from .agent.graph import AgentGraph
 from .agent.llm import build_chat_request, normalize_thinking_level
-from .agent.prompt import NO_RESULT_REPLY, build_messages
+from .agent.prompt import NO_RESULT_REPLY, build_messages, system_prompt_for_mode
 from .agent.sse import format_sse_event
 from .agent.tools import ToolRegistry
 from .auth import AuthUser, extract_token_from_request, get_current_user
 from .config import Settings
+from .links import LinkGraph, fetch_link_pages_from_db
 from . import docmost as docmost_api
 from .diagram import embed_compressed_xml
 from .context import resolve_page_context
@@ -26,6 +28,34 @@ from .permissions import allowed_page_ids_for_user
 from .rag import DocumentIndex, fetch_pages_from_db
 from .rate_limit import IdentitySigner, InvalidIdentityError, RateLimiter
 from .sandbox import CodeSandbox
+from .wiki.auto_maintenance import (
+    WikiAutoMaintenanceScheduler,
+    WikiAutoMaintenanceService,
+)
+from .wiki.canonical import load_canonical_decisions
+from .wiki.errors import (
+    ApprovalRequiredError,
+    BudgetExhaustedError,
+    CycleRunningError,
+    DocmostWikiError,
+    HumanConflictError,
+    SuggestionConflictError,
+    WikiCredentialsError,
+    WikiDisabledError,
+    WikiError,
+    WikiNotFoundError,
+    WikiRootNotFoundError,
+    sanitize_error_text,
+)
+from .wiki.query import (
+    WikiIndex,
+    WikiQueryService,
+    effective_query_mode,
+    normalize_query_mode,
+    settings_secrets,
+)
+from .wiki.service import WikiService
+from .wiki.store import PostgresWikiStore
 from .sessions import (
     MemorySessionStore,
     PostgresSessionStore,
@@ -52,6 +82,33 @@ class CreateSessionRequest(BaseModel):
 class FeedbackRequest(BaseModel):
     message_id: str
     value: str
+
+
+class WikiGenerateRequest(BaseModel):
+    source_page_id: str | None = None
+    topic: str | None = None
+    page_type: str = "synthesis"
+    slug: str | None = None
+    title: str | None = None
+    source_page_ids: list[str] | None = None
+
+
+class WikiPublishRequest(BaseModel):
+    page_ids: list[str] | None = None
+    page_id: str | None = None
+
+
+class WikiRollbackRequest(BaseModel):
+    to_revision: int
+
+
+class WikiTopRollbackRequest(BaseModel):
+    page_id: str
+    to_revision: int
+
+
+class WikiAutoOrganizerApplyRequest(BaseModel):
+    approved: bool = False
 
 
 def _default_llm(settings: Settings) -> Callable[[list[dict], list[dict], str], dict]:
@@ -89,6 +146,7 @@ def _default_llm(settings: Settings) -> Callable[[list[dict], list[dict], str], 
             "content": message.get("content") or "",
             "reasoning_content": message.get("reasoning_content"),
             "tool_calls": calls,
+            "usage": data.get("usage") or {},
         }
 
     return call
@@ -105,18 +163,64 @@ def create_app(
     permission_checker: Callable[[str, dict], bool] | None = None,
     llm: Callable[[list[dict], list[dict], str], dict] | None = None,
     observability: Observability | None = None,
+    link_graph: LinkGraph | None = None,
+    canonical_path: str | None = None,
+    wiki_store=None,
+    wiki_service: WikiService | None = None,
+    wiki_writer=None,
+    wiki_source_provider=None,
+    wiki_canonical_path: str | None = None,
+    wiki_index: WikiIndex | None = None,
+    wiki_query_service: WikiQueryService | None = None,
+    wiki_auto_service: WikiAutoMaintenanceService | None = None,
+    start_auto_maintenance_scheduler: bool | None = None,
 ) -> FastAPI:
-    def refresh_index(force: bool = True) -> bool:
-        if not app.state.settings.database_url:
+    def refresh_wiki_query_index(force: bool = False) -> bool:
+        query_service = app.state.wiki_query
+        if query_service.mode == "off":
+            return False
+        wiki_idx = getattr(query_service, "wiki_index", None)
+        if wiki_idx is None:
             return False
         try:
-            return app.state.index.refresh(
-                lambda: fetch_pages_from_db(app.state.settings.database_url),
-                force=force,
-            )
+            return wiki_idx.refresh(force=force)
         except Exception as exc:
-            app.state.index.health.last_error = str(exc)
+            wiki_idx.record_error(exc)
             return False
+
+    def refresh_index(force: bool = True) -> bool:
+        settings = app.state.settings
+        index_refreshed = False
+        if settings.database_url:
+            mode = app.state.wiki_query.mode
+            try:
+                if mode == "off":
+                    index_refreshed = app.state.index.refresh(
+                        lambda: fetch_pages_from_db(settings.database_url),
+                        force=force,
+                    )
+                else:
+                    index_refreshed = app.state.index.refresh(
+                        lambda: fetch_pages_from_db(
+                            settings.database_url,
+                            exclude_wiki=(
+                                settings.llm_wiki_root_title,
+                                settings.llm_wiki_space,
+                            ),
+                        ),
+                        force=force,
+                    )
+            except Exception as exc:
+                app.state.index.health.last_error = str(exc)
+            try:
+                app.state.link_graph.refresh(
+                    lambda: fetch_link_pages_from_db(settings.database_url),
+                    force=force,
+                )
+            except Exception as exc:
+                app.state.link_graph.health.error = str(exc)
+        refresh_wiki_query_index(force=force)
+        return index_refreshed
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -124,16 +228,36 @@ def create_app(
             app.state.index = DocumentIndex(
                 cache_ttl=app.state.settings.index_cache_ttl
             )
-        try:
-            await asyncio.to_thread(refresh_index, True)
-        except Exception:
-            pass
         store = app.state.session_store
         if isinstance(store, PostgresSessionStore):
             try:
                 store.ensure_schema()
             except Exception as exc:
                 app.state.store_error = str(exc)
+        wiki_store = app.state.wiki_service.store
+        if isinstance(wiki_store, PostgresWikiStore):
+            try:
+                await asyncio.to_thread(wiki_store.ensure_schema)
+            except Exception as exc:
+                app.state.wiki_service.record_error(exc)
+        auto_scheduler = None
+        auto_service = getattr(app.state, "wiki_auto_service", None)
+        if (
+            auto_service is not None
+            and auto_service.config.effective
+            and start_auto_maintenance_scheduler is not False
+        ):
+            try:
+                await asyncio.to_thread(auto_service.ensure_schema)
+            except Exception as exc:
+                auto_service.record_error(exc)
+            if auto_service.schema_ready:
+                auto_scheduler = WikiAutoMaintenanceScheduler(auto_service)
+                auto_scheduler.start()
+        try:
+            await asyncio.to_thread(refresh_index, True)
+        except Exception:
+            pass
 
         async def cleanup_loop():
             while True:
@@ -148,6 +272,10 @@ def create_app(
             yield
         finally:
             cleanup_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await cleanup_task
+            if auto_scheduler is not None:
+                await auto_scheduler.stop()
 
     os.environ.setdefault("OTEL_SDK_DISABLED", "true")
     app = FastAPI(
@@ -161,6 +289,10 @@ def create_app(
     app.state.index = index or DocumentIndex(
         cache_ttl=app.state.settings.index_cache_ttl
     )
+    app.state.link_graph = link_graph or LinkGraph(
+        cache_ttl=app.state.settings.index_cache_ttl
+    )
+    app.state.canonical_path = canonical_path
     if session_store is None:
         if app.state.settings.database_url:
             session_store = PostgresSessionStore(app.state.settings.database_url)
@@ -175,6 +307,45 @@ def create_app(
     app.state.permission_checker = permission_checker
     app.state.llm = llm or _default_llm(app.state.settings)
     app.state.observability = observability or Observability.from_env()
+    if wiki_service is None:
+        wiki_service = WikiService(
+            app.state.settings,
+            store=wiki_store,
+            source_provider=wiki_source_provider,
+            llm=llm,
+            writer=wiki_writer,
+            canonical_path=(
+                wiki_canonical_path
+                if wiki_canonical_path is not None
+                else canonical_path
+            ),
+        )
+    app.state.wiki_service = wiki_service
+    app.state.wiki_store = wiki_service.store
+    if wiki_query_service is not None:
+        app.state.wiki_index = wiki_query_service.wiki_index
+        app.state.wiki_query = wiki_query_service
+    else:
+        def fetch_published_wiki_pages():
+            return app.state.wiki_service.store.list_pages(status="published")
+
+        app.state.wiki_index = wiki_index or WikiIndex(
+            fetch_published_wiki_pages,
+            cache_ttl=app.state.settings.index_cache_ttl,
+            space_slug=app.state.settings.llm_wiki_space,
+            secrets=settings_secrets(app.state.settings),
+        )
+        app.state.wiki_query = WikiQueryService(
+            app.state.settings, app.state.index, app.state.wiki_index
+        )
+    app.state.wiki_query_service = app.state.wiki_query
+    if wiki_auto_service is None:
+        wiki_auto_service = WikiAutoMaintenanceService(
+            app.state.settings,
+            wiki_service,
+            on_publish=lambda: refresh_wiki_query_index(True),
+        )
+    app.state.wiki_auto_service = wiki_auto_service
 
     def health_payload(request: Request) -> dict:
         idx: DocumentIndex = request.app.state.index
@@ -189,6 +360,146 @@ def create_app(
                 "chunks": idx.health.chunk_count,
             },
         }
+
+    def healthz_payload(request: Request) -> dict:
+        idx: DocumentIndex = request.app.state.index
+        links: LinkGraph = request.app.state.link_graph
+        decisions = load_canonical_decisions(request.app.state.canonical_path)
+        try:
+            llm_wiki = request.app.state.wiki_service.health()
+        except Exception as exc:
+            llm_wiki = {
+                "enabled": bool(request.app.state.settings.llm_wiki_enabled),
+                "prompt_version": request.app.state.settings.llm_wiki_prompt_version,
+                "schema_ready": False,
+                "counts": {},
+                "human_conflict": 0,
+                "credentials_configured": False,
+                "last_error": sanitize_error_text(exc),
+            }
+        return {
+            "ok": True,
+            "built": idx.health.last_success_at,
+            "chunks": idx.health.chunk_count,
+            "index": {
+                "ready": idx.health.ready,
+                "pages": idx.health.page_count,
+                "chunks": idx.health.chunk_count,
+                "error": idx.health.last_error,
+            },
+            "links": links.health_dict(),
+            "wiki": decisions.to_health_dict(),
+            "llm_wiki": llm_wiki,
+            "wiki_query": wiki_query_health(request),
+            "wiki_auto_maintenance": wiki_auto_health(request),
+            "langfuse": request.app.state.observability.health(),
+        }
+
+    def wiki_auto_health(request: Request) -> dict:
+        settings = request.app.state.settings
+        service = getattr(request.app.state, "wiki_auto_service", None)
+        if service is not None:
+            try:
+                return service.health_status()
+            except Exception as exc:
+                error = sanitize_error_text(exc)
+                settings_auto = bool(settings.llm_wiki_auto_maintenance)
+                effective = bool(
+                    settings.llm_wiki_enabled and settings.llm_wiki_auto_maintenance
+                )
+                return {
+                    "configured": settings_auto,
+                    "enabled": effective,
+                    "effective": effective,
+                    "scheduler_running": False,
+                    "status": "error" if effective else "disabled",
+                    "schema_ready": False,
+                    "current_cycle": None,
+                    "latest_cycle_report": None,
+                    "queue": {
+                        "pending": 0,
+                        "applying": 0,
+                        "failed": 0,
+                        "paused": 0,
+                        "done": 0,
+                        "paused_reasons": {},
+                    },
+                    "retries": 0,
+                    "timeouts": 0,
+                    "deferred": 0,
+                    "llm": {
+                        "calls": 0,
+                        "tokens": 0,
+                        "budget_max_calls": settings.llm_wiki_max_calls,
+                        "budget_max_tokens": settings.llm_wiki_max_tokens,
+                        "budget_exhausted": False,
+                    },
+                    "auto_publish": {
+                        "enabled": bool(settings.llm_wiki_auto_publish),
+                        "published": 0,
+                        "skipped": 0,
+                        "rolled_back": 0,
+                    },
+                    "comments_soft_edge": "not_implemented",
+                    "last_error": error,
+                }
+        return {
+            "configured": bool(settings.llm_wiki_auto_maintenance),
+            "enabled": False,
+            "effective": False,
+            "scheduler_running": False,
+            "status": "disabled",
+            "schema_ready": False,
+            "current_cycle": None,
+            "latest_cycle_report": None,
+            "queue": {
+                "pending": 0,
+                "applying": 0,
+                "failed": 0,
+                "paused": 0,
+                "done": 0,
+                "paused_reasons": {},
+            },
+            "retries": 0,
+            "timeouts": 0,
+            "deferred": 0,
+            "llm": {
+                "calls": 0,
+                "tokens": 0,
+                "budget_max_calls": settings.llm_wiki_max_calls,
+                "budget_max_tokens": settings.llm_wiki_max_tokens,
+                "budget_exhausted": False,
+            },
+            "auto_publish": {
+                "enabled": bool(settings.llm_wiki_auto_publish),
+                "published": 0,
+                "skipped": 0,
+                "rolled_back": 0,
+            },
+            "comments_soft_edge": "not_implemented",
+            "last_error": "",
+        }
+
+    def wiki_query_health(request: Request) -> dict:
+        try:
+            return request.app.state.wiki_query.status()
+        except Exception as exc:
+            settings = request.app.state.settings
+            mode = effective_query_mode(settings)
+            return {
+                "configured_mode": normalize_query_mode(
+                    settings.llm_wiki_query_mode
+                ),
+                "effective_mode": mode,
+                "experimental": mode == "wiki_only",
+                "source_excludes_wiki": mode != "off",
+                "index": {
+                    "ready": False,
+                    "pages": 0,
+                    "chunks": 0,
+                    "error": request.app.state.wiki_service._safe(exc),
+                },
+            }
 
     def check_rate_limit(request: Request, user: AuthUser) -> None:
         identity = f"{user.workspace_id}:{user.user_id}"
@@ -228,6 +539,10 @@ def create_app(
     async def ai_health(request: Request):
         return health_payload(request)
 
+    @app.get("/ai/healthz")
+    async def ai_healthz(request: Request):
+        return healthz_payload(request)
+
     @app.get("/ai/me")
     async def me(request: Request, user: AuthUser = Depends(get_current_user)):
         identity = f"{user.workspace_id}:{user.user_id}"
@@ -250,6 +565,8 @@ def create_app(
             "pages": idx.health.page_count,
             "chunks": idx.health.chunk_count,
             "error": idx.health.last_error,
+            "links": request.app.state.link_graph.health_dict(),
+            "wiki_query": wiki_query_health(request),
         }
 
     @app.post("/ai/sessions")
@@ -346,9 +663,17 @@ def create_app(
 
         user_token = extract_token_from_request(request) or ""
         settings = request.app.state.settings
+        query_service = request.app.state.wiki_query
+        query_mode = query_service.mode
         allowed_page_ids = allowed_page_ids_for_user(
             settings.database_url, user.user_id, user.workspace_id, user.role
         )
+
+        def related_provider(page_id: str):
+            try:
+                return request.app.state.link_graph.related(page_id, allowed_page_ids)
+            except Exception:
+                return []
 
         def live_page_reader(pid: str):
             if request.app.state.page_reader is not None:
@@ -367,21 +692,28 @@ def create_app(
         thinking_level = normalize_thinking_level(body.thinking_level)
         await asyncio.to_thread(refresh_index, False)
         hits = (
-            request.app.state.index.search(query, allowed_page_ids=allowed_page_ids)
+            query_service.search(
+                query,
+                allowed_page_ids=allowed_page_ids,
+                related_provider=related_provider,
+            )
             if query
             else []
         )
+        base_system_prompt = "你是 Docmost 团队文档平台的 AI 助教。"
+        if query_mode != "off":
+            base_system_prompt = system_prompt_for_mode(query_mode)
         if not hits:
-            base_messages = [
-                {"role": "system", "content": "你是 Docmost 团队文档平台的 AI 助教。"}
-            ]
+            base_messages = [{"role": "system", "content": base_system_prompt}]
             initial_messages = base_messages + [{"role": "user", "content": query}]
         else:
-            initial_messages = build_messages(query, hits, page_context, history)
+            initial_messages = build_messages(
+                query, hits, page_context, history, query_mode=query_mode
+            )
         # Keep context even when only the current page is available.
         if not hits and page_context:
             initial_messages = [
-                {"role": "system", "content": "你是 Docmost 团队文档平台的 AI 助教。"},
+                {"role": "system", "content": base_system_prompt},
                 {
                     "role": "user",
                     "content": f"{query}\n\n当前页面内容:\n{page_context}",
@@ -599,9 +931,10 @@ def create_app(
                 handlers = {
                     "search_docs": lambda query="", q="", **_: [
                         hit.to_source()
-                        for hit in request.app.state.index.search(
+                        for hit in query_service.search(
                             query or q or body.message.strip(),
                             allowed_page_ids=allowed_page_ids,
+                            related_provider=related_provider,
                         )
                     ],
                     "read_page": lambda page_id="", **_: {
@@ -699,6 +1032,348 @@ def create_app(
                 "X-Accel-Buffering": "no",
             },
         )
+
+    def require_wiki_admin(user: AuthUser) -> None:
+        if not user.is_admin:
+            raise HTTPException(status_code=403, detail="Admin role required")
+
+    def wiki_error_status(exc: WikiError) -> int:
+        if isinstance(exc, WikiNotFoundError):
+            return 404
+        if isinstance(exc, WikiRootNotFoundError):
+            return 409
+        if isinstance(exc, HumanConflictError):
+            return 409
+        if isinstance(exc, CycleRunningError):
+            return 409
+        if isinstance(exc, SuggestionConflictError):
+            return 409
+        if isinstance(exc, WikiDisabledError):
+            return 409
+        if isinstance(exc, WikiCredentialsError):
+            return 409
+        if isinstance(exc, BudgetExhaustedError):
+            return 429
+        if isinstance(exc, DocmostWikiError):
+            return 502
+        if isinstance(exc, ApprovalRequiredError):
+            return 400
+        return 400
+
+    async def run_wiki(request: Request, func, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(func, *args, **kwargs)
+        except WikiError as exc:
+            detail = request_safe_error(request, exc)
+            raise HTTPException(
+                status_code=wiki_error_status(exc), detail=detail
+            ) from exc
+
+    def request_safe_error(request: Request, exc: Exception) -> str:
+        service = request.app.state.wiki_service
+        return service._safe(exc)
+
+    @app.get("/ai/wiki/status")
+    async def wiki_status(
+        request: Request, user: AuthUser = Depends(get_current_user)
+    ):
+        require_wiki_admin(user)
+        return await run_wiki(request,request.app.state.wiki_service.health)
+
+    @app.get("/ai/wiki/auto-maintenance/status")
+    async def wiki_auto_status(
+        request: Request, user: AuthUser = Depends(get_current_user)
+    ):
+        require_wiki_admin(user)
+        return await run_wiki(
+            request, request.app.state.wiki_auto_service.admin_status
+        )
+
+    @app.get("/ai/wiki/auto-maintenance/cycles")
+    async def wiki_auto_cycles(
+        request: Request,
+        limit: int = 20,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        cycles = await run_wiki(
+            request, request.app.state.wiki_auto_service.list_cycles, limit
+        )
+        return {"cycles": cycles}
+
+    @app.get("/ai/wiki/auto-maintenance/queue")
+    async def wiki_auto_queue(
+        request: Request,
+        status: str | None = None,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        return await run_wiki(
+            request, request.app.state.wiki_auto_service.list_queue, status=status
+        )
+
+    @app.get("/ai/wiki/auto-maintenance/topics")
+    async def wiki_auto_topics(
+        request: Request,
+        limit: int = 100,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        topics = await run_wiki(
+            request, request.app.state.wiki_auto_service.list_topics, limit
+        )
+        return {"topics": topics}
+
+    @app.get("/ai/wiki/auto-maintenance/organizer/suggestions")
+    async def wiki_auto_organizer_suggestions(
+        request: Request, user: AuthUser = Depends(get_current_user)
+    ):
+        require_wiki_admin(user)
+        suggestions = await run_wiki(
+            request,
+            request.app.state.wiki_auto_service.list_organizer_suggestions,
+        )
+        return {"suggestions": suggestions}
+
+    @app.post("/ai/wiki/auto-maintenance/run")
+    async def wiki_auto_run(
+        request: Request, user: AuthUser = Depends(get_current_user)
+    ):
+        require_wiki_admin(user)
+        actor = user.email or user.user_id
+        auto = request.app.state.wiki_auto_service
+        try:
+            result = await asyncio.to_thread(
+                auto.run_cycle,
+                trigger="manual",
+                actor=actor,
+                raise_if_busy=True,
+            )
+        except WikiError as exc:
+            raise HTTPException(
+                status_code=wiki_error_status(exc),
+                detail=request_safe_error(request, exc),
+            ) from exc
+        if (result.get("auto_publish") or {}).get("published"):
+            await asyncio.to_thread(refresh_wiki_query_index, True)
+        return result
+
+    @app.post("/ai/wiki/auto-maintenance/organizer/suggestions/{suggestion_id}/apply")
+    async def wiki_auto_organizer_apply(
+        suggestion_id: str,
+        request: Request,
+        body: dict | None = None,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        if not isinstance(body, dict) or body.get("approved") is not True:
+            raise HTTPException(
+                status_code=400,
+                detail="explicit approval required: approved=true",
+            )
+        actor = user.email or user.user_id
+        auto = request.app.state.wiki_auto_service
+        try:
+            result = await asyncio.to_thread(
+                auto.apply_organizer_suggestion,
+                suggestion_id,
+                approved=True,
+                actor=actor,
+            )
+        except WikiError as exc:
+            raise HTTPException(
+                status_code=wiki_error_status(exc),
+                detail=request_safe_error(request, exc),
+            ) from exc
+        if (
+            result.get("type") == "index_consistency"
+            and result.get("status") == "applied"
+        ):
+            await asyncio.to_thread(refresh_wiki_query_index, True)
+        return result
+
+    @app.post("/ai/wiki/sync-sources")
+    @app.post("/ai/wiki/sync")
+    async def wiki_sync_sources(
+        request: Request, user: AuthUser = Depends(get_current_user)
+    ):
+        require_wiki_admin(user)
+        return await run_wiki(request,request.app.state.wiki_service.sync_sources)
+
+    @app.get("/ai/wiki/drafts")
+    async def wiki_list_drafts(
+        request: Request,
+        status: str | None = None,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        drafts = await run_wiki(request,
+            request.app.state.wiki_service.list_drafts, status=status
+        )
+        return {"drafts": drafts}
+
+    @app.post("/ai/wiki/generate")
+    async def wiki_generate(
+        body: WikiGenerateRequest,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        service = request.app.state.wiki_service
+        if body.source_page_id and not body.topic:
+            return await run_wiki(request,
+                service.generate_source_summary,
+                body.source_page_id,
+                slug=body.slug,
+                title=body.title,
+            )
+        if body.topic and not body.source_page_id:
+            return await run_wiki(request,
+                service.generate_topic,
+                body.topic,
+                page_type=body.page_type,
+                slug=body.slug,
+                title=body.title,
+                source_page_ids=body.source_page_ids,
+            )
+        raise HTTPException(
+            status_code=400,
+            detail="source_page_id 与 topic 必须且只能指定一个",
+        )
+
+    @app.get("/ai/wiki/drafts/{page_id}/export")
+    async def wiki_export_draft(
+        page_id: str,
+        request: Request,
+        format: str = "json",
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        result = await run_wiki(request,
+            request.app.state.wiki_service.export_draft, page_id, format
+        )
+        if format == "markdown":
+            return {"format": "markdown", "content": result}
+        return {"format": "json", "draft": result}
+
+    @app.post("/ai/wiki/import")
+    async def wiki_import_draft(
+        body: dict,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        payload = body
+        if isinstance(body.get("draft"), dict):
+            payload = body["draft"]
+        elif isinstance(body.get("payload"), dict):
+            payload = body["payload"]
+        actor = user.email or user.user_id
+        summary = await run_wiki(request,
+            request.app.state.wiki_service.import_draft, payload, actor=actor
+        )
+        return summary
+
+    @app.post("/ai/wiki/drafts/{page_id}/revise")
+    async def wiki_revise_draft(
+        page_id: str,
+        body: dict,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        payload = body
+        if isinstance(body.get("draft"), dict):
+            payload = body["draft"]
+        elif isinstance(body.get("payload"), dict):
+            payload = body["payload"]
+        actor = user.email or user.user_id
+        summary = await run_wiki(request,
+            request.app.state.wiki_service.revise_draft,
+            page_id,
+            payload,
+            actor=actor,
+        )
+        return summary
+
+    @app.post("/ai/wiki/drafts/{page_id}/audit")
+    async def wiki_audit_draft(
+        page_id: str,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        return await run_wiki(request,
+            request.app.state.wiki_service.audit_draft, page_id
+        )
+
+    @app.post("/ai/wiki/drafts/{page_id}/approve")
+    async def wiki_approve_draft(
+        page_id: str,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        actor = user.email or user.user_id
+        return await run_wiki(request,
+            request.app.state.wiki_service.approve_draft,
+            page_id,
+            actor=actor,
+        )
+
+    @app.post("/ai/wiki/publish")
+    async def wiki_publish(
+        body: WikiPublishRequest,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        page_ids = list(body.page_ids or [])
+        if body.page_id and body.page_id not in page_ids:
+            page_ids.append(body.page_id)
+        actor = user.email or user.user_id
+        result = await run_wiki(request,
+            request.app.state.wiki_service.publish,
+            page_ids,
+            actor=actor,
+        )
+        await asyncio.to_thread(refresh_wiki_query_index, True)
+        return result
+
+    @app.post("/ai/wiki/drafts/{page_id}/rollback")
+    async def wiki_rollback_draft(
+        page_id: str,
+        body: WikiRollbackRequest,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        actor = user.email or user.user_id
+        result = await run_wiki(request,
+            request.app.state.wiki_service.rollback,
+            page_id,
+            body.to_revision,
+            actor=actor,
+        )
+        await asyncio.to_thread(refresh_wiki_query_index, True)
+        return result
+
+    @app.post("/ai/wiki/rollback")
+    async def wiki_rollback_top(
+        body: WikiTopRollbackRequest,
+        request: Request,
+        user: AuthUser = Depends(get_current_user),
+    ):
+        require_wiki_admin(user)
+        actor = user.email or user.user_id
+        result = await run_wiki(request,
+            request.app.state.wiki_service.rollback,
+            body.page_id,
+            body.to_revision,
+            actor=actor,
+        )
+        await asyncio.to_thread(refresh_wiki_query_index, True)
+        return result
 
     return app
 

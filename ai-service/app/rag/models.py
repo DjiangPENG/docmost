@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -40,14 +41,24 @@ class SearchHit:
     source: str = "local"
     workspace_id: str = ""
     space_id: str = ""
+    related: list[dict] = field(default_factory=list)
+    page_type: str = ""
+    wiki_page_id: str = ""
 
     def to_source(self) -> dict:
-        return {
+        source: dict[str, Any] = {
             "page_id": self.page_id,
             "title": self.title,
             "section_path": self.section_path,
             "url": self.url,
         }
+        if self.source == "wiki":
+            source["source"] = "wiki"
+            source["page_type"] = self.page_type
+            source["wiki_page_id"] = self.wiki_page_id
+        if self.related:
+            source["related"] = [dict(item) for item in self.related]
+        return source
 
 
 @dataclass

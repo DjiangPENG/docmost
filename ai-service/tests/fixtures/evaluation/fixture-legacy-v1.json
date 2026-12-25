@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "dataset_kind": "legacy",
+  "dataset_version": "fixture-legacy-v1",
+  "origin": "fixture",
+  "protocol_id": "w3-three-arm-eval-v1",
+  "created_at": "2026-12-25T00:00:00Z",
+  "frozen_at": null,
+  "corpus_scope": "synthetic fixture corpus; not real course content",
+  "provenance": {
+    "generation": {
+      "method": "synthetic legacy fixture authored for tool validation",
+      "source": "fixture-corpus-v1",
+      "generated_by": "fixture-author",
+      "at": "2026-12-25T00:00:00Z"
+    },
+    "annotation": {
+      "process": "two independent synthetic annotation passes",
+      "annotators": ["annotator_a", "annotator_b"]
+    },
+    "adjudication": {
+      "process": "synthetic owner adjudication",
+      "adjudicator": "owner",
+      "criteria": "gold refs and key points"
+    }
+  },
+  "items": [
+    {
+      "id": "L-S-001",
+      "category": "simple",
+      "question": "alpha 实验使用什么试剂？",
+      "gold_answer": "alpha 实验使用蓝瓶试剂。",
+      "gold_points": ["蓝瓶试剂"],
+      "gold_refs": [
+        {"page_id": "src-alpha", "wiki_page_id": "", "title": "课程 Alpha", "section": "实验步骤"},
+        {"page_id": "p-wiki-pub-alpha", "wiki_page_id": "wiki-pub-alpha", "title": "Alpha 整理", "section": "实验步骤"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "wiki-pub-alpha"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha", "wiki-pub-alpha"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-alpha", "wiki-pub-alpha"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "L-S-002",
+      "category": "simple",
+      "question": "DeltaOne 属于哪个课程？",
+      "gold_answer": "DeltaOne 属于 gamma 课程。",
+      "gold_points": ["gamma 课程"],
+      "gold_refs": [
+        {"page_id": "src-gamma", "wiki_page_id": "", "title": "课程 Gamma", "section": "概述"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-gamma"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-gamma"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-gamma"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "L-R-001",
+      "category": "rewrite",
+      "question": "做 alpha 实验时应该用什么瓶子的试剂？",
+      "gold_answer": "alpha 实验使用蓝瓶试剂。",
+      "gold_points": ["蓝瓶试剂"],
+      "gold_refs": [
+        {"page_id": "src-alpha", "wiki_page_id": "", "title": "课程 Alpha", "section": "实验步骤"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-alpha"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-alpha"],
+        "notes": "synthetic fixture adjudication"
+      }
+    },
+    {
+      "id": "L-R-002",
+      "category": "rewrite",
+      "question": "beta 步骤里催化剂和试剂的先后顺序？",
+      "gold_answer": "beta 步骤先加入绿瓶催化剂，再加入蓝瓶试剂。",
+      "gold_points": ["先加入绿瓶催化剂", "再加入蓝瓶试剂"],
+      "gold_refs": [
+        {"page_id": "src-beta", "wiki_page_id": "", "title": "课程 Beta", "section": "步骤"},
+        {"page_id": "p-wiki-pub-beta", "wiki_page_id": "wiki-pub-beta", "title": "Beta 整理", "section": "步骤"}
+      ],
+      "annotations": [
+        {"annotator": "annotator_a", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-beta", "wiki-pub-beta"], "notes": "fixture annotation a"},
+        {"annotator": "annotator_b", "at": "2026-12-25T00:00:00Z", "supported_gold_refs": ["src-beta", "wiki-pub-beta"], "notes": "fixture annotation b"}
+      ],
+      "adjudication": {
+        "adjudicator": "owner",
+        "at": "2026-12-25T00:00:00Z",
+        "decision": "accepted",
+        "final_gold_refs": ["src-beta", "wiki-pub-beta"],
+        "notes": "synthetic fixture adjudication"
+      }
+    }
+  ]
+}

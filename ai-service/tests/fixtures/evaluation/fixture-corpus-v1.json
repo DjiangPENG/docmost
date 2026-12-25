@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "snapshot_version": "fixture-corpus-v1",
+  "origin": "fixture",
+  "space_slug": "general",
+  "wiki_root_title": "Wiki 知识库",
+  "corpus_scope": "synthetic fixture corpus; not real course content",
+  "source_pages": [
+    {
+      "id": "src-alpha",
+      "title": "课程 Alpha",
+      "slug_id": "src-alpha",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": null,
+      "content": "# 课程 Alpha\n\n## 实验步骤\n\nalpha 实验使用蓝瓶试剂，温度保持 40 摄氏度。\n\n## 注意事项\n\nalpha 实验完成后清洗容器并记录结果。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "src-beta",
+      "title": "课程 Beta",
+      "slug_id": "src-beta",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": null,
+      "content": "# 课程 Beta\n\n## 原理\n\nbeta 原理依赖绿瓶催化剂，与 alpha 试剂配合使用。\n\n## 步骤\n\nbeta 步骤先加入绿瓶催化剂，再加入蓝瓶试剂。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "src-gamma",
+      "title": "课程 Gamma",
+      "slug_id": "src-gamma",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": null,
+      "content": "# 课程 Gamma\n\n## 概述\n\nDeltaOne 属于 gamma 课程。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "wiki-root",
+      "title": "Wiki 知识库",
+      "slug_id": "wiki-root",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": null,
+      "content": "# Wiki 知识库\n\n目录页，不应作为搜索源文档。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "p-wiki-pub-alpha",
+      "title": "Alpha 整理页",
+      "slug_id": "alpha-wiki",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": "wiki-root",
+      "content": "# Alpha 整理页\n\n已发布 Wiki 映射页正文，不应混入源文档基线。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "p-wiki-pub-beta",
+      "title": "Beta 整理页",
+      "slug_id": "beta-wiki",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": "wiki-root",
+      "content": "# Beta 整理页\n\n已发布 Wiki 映射页正文，不应混入源文档基线。\n",
+      "updated_at": 100.0
+    },
+    {
+      "id": "wiki-doc-draft",
+      "title": "草稿占位",
+      "slug_id": "wiki-doc-draft",
+      "space_id": "space-1",
+      "space_slug": "general",
+      "workspace_id": "w1",
+      "parent_page_id": "wiki-root",
+      "content": "# 草稿占位\n\nDRAFT_SECRET_SHOULD_NOT_LEAK\n",
+      "updated_at": 100.0
+    }
+  ],
+  "wiki_pages": [
+    {
+      "id": "wiki-pub-alpha",
+      "page_type": "source_summary",
+      "slug": "wiki-pub-alpha",
+      "title": "Alpha 整理",
+      "status": "published",
+      "summary": "Alpha 实验使用蓝瓶试剂并在 40 摄氏度进行。",
+      "items": [
+        {
+          "id": "item-a1",
+          "section": "实验步骤",
+          "text": "alpha 实验使用蓝瓶试剂，温度保持 40 摄氏度。",
+          "side": "",
+          "conflict_group": ""
+        },
+        {
+          "id": "item-a2",
+          "section": "注意事项",
+          "text": "alpha 实验完成后清洗容器并记录结果。",
+          "side": "",
+          "conflict_group": ""
+        }
+      ],
+      "citations": [
+        {
+          "id": "cite-a1",
+          "item_id": "item-a1",
+          "source_page_id": "src-alpha",
+          "section": "实验步骤",
+          "quote": "alpha 实验使用蓝瓶试剂",
+          "verified": true
+        }
+      ],
+      "links": [],
+      "source_page_ids": ["src-alpha"],
+      "prompt_version": "llm-wiki-v1",
+      "revision": 1,
+      "docmost_page_id": "p-wiki-pub-alpha",
+      "docmost_slug_id": "alpha-wiki",
+      "docmost_space_id": "space-1",
+      "published_at": 100.0,
+      "updated_at": 100.0,
+      "created_at": 100.0
+    },
+    {
+      "id": "wiki-pub-beta",
+      "page_type": "source_summary",
+      "slug": "wiki-pub-beta",
+      "title": "Beta 整理",
+      "status": "published",
+      "summary": "Beta 原理依赖绿瓶催化剂，与蓝瓶试剂配合使用。",
+      "items": [
+        {
+          "id": "item-b1",
+          "section": "原理",
+          "text": "beta 原理依赖绿瓶催化剂，与 alpha 试剂配合使用。",
+          "side": "",
+          "conflict_group": ""
+        },
+        {
+          "id": "item-b2",
+          "section": "步骤",
+          "text": "beta 步骤先加入绿瓶催化剂，再加入蓝瓶试剂。",
+          "side": "",
+          "conflict_group": ""
+        }
+      ],
+      "citations": [
+        {
+          "id": "cite-b1",
+          "item_id": "item-b1",
+          "source_page_id": "src-beta",
+          "section": "原理",
+          "quote": "beta 原理依赖绿瓶催化剂",
+          "verified": true
+        }
+      ],
+      "links": [],
+      "source_page_ids": ["src-beta"],
+      "prompt_version": "llm-wiki-v1",
+      "revision": 1,
+      "docmost_page_id": "p-wiki-pub-beta",
+      "docmost_slug_id": "beta-wiki",
+      "docmost_space_id": "space-1",
+      "published_at": 100.0,
+      "updated_at": 100.0,
+      "created_at": 100.0
+    },
+    {
+      "id": "wiki-draft-secret",
+      "page_type": "concept",
+      "slug": "draft-secret",
+      "title": "草稿秘密页",
+      "status": "draft",
+      "summary": "DRAFT_SECRET_SHOULD_NOT_LEAK",
+      "items": [
+        {
+          "id": "item-d1",
+          "section": "草稿",
+          "text": "DRAFT_SECRET_SHOULD_NOT_LEAK",
+          "side": "",
+          "conflict_group": ""
+        }
+      ],
+      "citations": [],
+      "links": [],
+      "source_page_ids": ["src-alpha"],
+      "prompt_version": "llm-wiki-v1",
+      "revision": 1,
+      "docmost_page_id": "p-wiki-draft",
+      "docmost_slug_id": "draft-secret",
+      "docmost_space_id": "space-1",
+      "published_at": null,
+      "updated_at": 100.0,
+      "created_at": 100.0
+    }
+  ]
+}

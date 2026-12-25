@@ -110,6 +110,7 @@ class DocumentIndex:
         allowed_page_ids: set[str] | None = None,
         max_per_page: int = 3,
         native_search: Callable[[str], list[dict]] | None = None,
+        related_provider: Callable[[str], list[dict]] | None = None,
     ):
         return self._retriever.search(
             query,
@@ -117,4 +118,5 @@ class DocumentIndex:
             allowed_page_ids=allowed_page_ids,
             max_per_page=max_per_page,
             native_search=native_search,
+            related_provider=related_provider,
         )

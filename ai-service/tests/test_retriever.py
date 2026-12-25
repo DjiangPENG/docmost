@@ -69,3 +69,48 @@ def test_result_includes_title_path_link():
     assert hit.section_path == "数据库 › 存储"
     assert hit.url == "/s/space/p1"
     assert hit.to_source()["page_id"] == "p1"
+
+
+def test_related_provider_attaches_and_keeps_source_compatible():
+    chunks = [_chunk("p1", "Milvus"), _chunk("p2", "Milvus 另一页")]
+    related = [
+        {
+            "page_id": "p2",
+            "title": "另一页",
+            "url": "/s/space/p2",
+            "relation": "outgoing",
+            "kind": "mention",
+        }
+    ]
+    hits = Retriever(chunks).search(
+        "Milvus", related_provider=lambda page_id: related if page_id == "p1" else []
+    )
+    hit1 = next(hit for hit in hits if hit.page_id == "p1")
+    hit2 = next(hit for hit in hits if hit.page_id == "p2")
+    assert hit1.related == related
+    assert hit1.to_source()["related"] == related
+    assert "related" not in hit2.to_source()
+    assert set(hit2.to_source()) == {"page_id", "title", "section_path", "url"}
+
+
+def test_related_provider_applies_to_native_hits():
+    chunks = [_chunk("local", "Milvus local")]
+    related = [
+        {
+            "page_id": "x",
+            "title": "X",
+            "url": "/x",
+            "relation": "incoming",
+            "kind": "mention",
+        }
+    ]
+    hits = Retriever(chunks).search(
+        "Milvus",
+        native_search=lambda query: [
+            {"id": "native", "title": "Native", "url": "/native", "text": "Milvus"}
+        ],
+        related_provider=lambda page_id: related if page_id == "native" else [],
+    )
+    native = next(hit for hit in hits if hit.source == "native")
+    assert native.related == related
+    assert native.to_source()["related"] == related

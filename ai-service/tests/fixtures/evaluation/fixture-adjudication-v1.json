@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "adjudicator": "owner-fixture",
+  "adjudicated_at": "2026-12-25T00:00:00Z",
+  "entries": [
+    {
+      "question_id": "B-M-001",
+      "arm": "wiki_plus_search",
+      "correct": true,
+      "citation_supported": true,
+      "notes": "synthetic fixture human overlay",
+      "provisional": false
+    }
+  ]
+}

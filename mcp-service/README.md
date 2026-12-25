@@ -14,6 +14,18 @@ FastMCP 流式 HTTP 服务，监听 3060，仅容器网络暴露，经 Nginx `/m
 - `REGISTRATION_ENABLED`：是否开放自助注册，默认关闭；设为 `true`/`1`/`yes`/`on` 时开启。
 - `REGISTRATION_CODE`：可选注册邀请码；配置后注册必须提交匹配的 `code`，服务端使用常量时间比较。
 
+## MCP 工具
+
+当前共 12 个工具，只读工具 6 个：`whoami`、`list_spaces`、`list_pages`、`read_page`、`search_pages`、`get_page_links`；写工具 6 个（需管理员个人令牌）：`create_page`、`update_page`、`append_to_page`、`rewrite_page_section`、`upload_attachment`、`generate_diagram`。
+
+### `get_page_links(page_id)`
+
+- 只读工具，任意有效令牌均可调用，遵循 Docmost 页面查看权限。
+- 参数：`page_id` 必填，为目标页面的 UUID 或 slug ID。
+- 返回：`{"page_id", "title", "incoming": [...], "outgoing": [...]}`；`incoming` / `outgoing` 条目包含 `page_id`、`title`、`slug_id`、`url`、`kind`。
+- `kind` 取值：`hierarchy`（父子层级）、`mention`（页面提及）、`link_internal`（站内页面链接）、`link_plain`（外部普通链接，`page_id` 为空、`url` 为原始链接）、`unknown`（无法分类的来源页）。
+- 页面不存在返回 404，无权访问返回 403，且不返回页面内容；入链来源无法读取或分类失败时降级为 `unknown`。
+
 ## 令牌管理
 
 ```bash
