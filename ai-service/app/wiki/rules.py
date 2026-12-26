@@ -683,12 +683,16 @@ def validate_draft(
     ratio_errors: list[dict] = []
     if page.page_type == "comparison":
         total_length = sum(len(item.text) for item in page.items)
-        cited_ids = {
-            citation.item_id for citation in checked_citations if citation.verified
+        verified_quotes = {
+            (
+                citation.source_page_id,
+                citation.section,
+                normalize_ws(citation.quote),
+            )
+            for citation in checked_citations
+            if citation.verified
         }
-        cited_length = sum(
-            len(item.text) for item in page.items if item.id in cited_ids
-        )
+        cited_length = sum(len(quote) for _, _, quote in verified_quotes)
         citation_ratio = cited_length / total_length if total_length else 0.0
         if not (
             CITATION_RATIO_MIN - 1e-9

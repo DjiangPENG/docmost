@@ -1,7 +1,11 @@
 {
   "space": "general",
-  "confirmed_at": null,
-  "canonical": [],
+  "confirmed_at": "2026-12-26",
+  "canonical": [
+    "01a2b12e-b948-75d3-b8b6-53401d31eb96",
+    "01a2b12e-b9f2-7368-aa73-b13f25c18e87",
+    "01a2b12e-ba37-7771-b904-a8878a5602cd"
+  ],
   "archived": [],
   "pending_cleanup": []
 }

@@ -108,6 +108,9 @@ def _generation_system_prompt(prompt_version: str) -> str:
         "entity/concept/comparison/synthesis 至少引用 2 个不同规范来源；"
         "comparison 只能使用固定维度（定义与定位、核心机制、适用场景、优点、局限与风险、选型建议），"
         "条目 side 为 left 或 right；禁止输出任何密钥或口令。"
+        "严格规则：citations.section 必须逐字等于对应来源块方括号内的小节名"
+        "（例如来源块 [本周完成] 对应的 section 只能是“本周完成”）。"
+        "正文中的 callout 标题、加粗小标题或自拟标题都不是合法 section，禁止用于 citations.section。"
     )
 
 

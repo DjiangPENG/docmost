@@ -67,7 +67,7 @@ def _default_llm(settings: Settings):
             payload["tools"] = tool_specs
         headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
         try:
-            response = httpx.post(url, json=payload, headers=headers, timeout=120)
+            response = httpx.post(url, json=payload, headers=headers, timeout=300)
             response.raise_for_status()
         except httpx.HTTPError as exc:
             raise RuntimeError(f"LLM request failed: {exc}") from exc

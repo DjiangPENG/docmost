@@ -1340,28 +1340,26 @@ def test_comparison_dimensions_and_citation_ratio_boundaries():
 
     def ratio_page(ratio):
         total = 1000
-        cited_len = int(round(total * ratio))
+        quote_len = int(round(total * ratio))
+        long_source = SourcePage(
+            id="long",
+            title="Long",
+            content=_source_content([("概述", "A" * total)]),
+        )
         items = [
-            {"id": "a", "section": "定义与定位", "side": "left", "text": "x" * cited_len},
-            {"id": "b", "section": "核心机制", "side": "right", "text": "y" * (total - cited_len)},
+            {"id": "a", "section": "定义与定位", "side": "left", "text": "x" * total},
         ]
         citations = [
             {
                 "item_id": "a",
-                "source_page_id": "s1",
+                "source_page_id": "long",
                 "section": "概述",
-                "quote": "Docker 是一个容器化平台",
-            },
-            {
-                "item_id": "b",
-                "source_page_id": "s2",
-                "section": "概述",
-                "quote": "短",
+                "quote": "A" * quote_len,
             },
         ]
-        return compare_result(items, citations)
+        return compare_result(items, citations, {"long": long_source})
 
-    def compare_result(items, citations):
+    def compare_result(items, citations, canonical_sources=sources):
         page = WikiPage(
             id="",
             page_type="comparison",
@@ -1386,7 +1384,7 @@ def test_comparison_dimensions_and_citation_ratio_boundaries():
                 for c in citations
             ],
         )
-        return validate_draft(page, sources)
+        return validate_draft(page, canonical_sources)
 
     assert ratio_page(0.09)["rules"]["citation_ratio"]["ok"] is False
     assert ratio_page(0.10)["rules"]["citation_ratio"]["ok"] is True

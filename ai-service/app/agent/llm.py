@@ -78,6 +78,8 @@ def build_chat_request(
     }
     if level == ThinkingLevel.NONE:
         payload["temperature"] = temperature
+        payload["reasoning_effort"] = "none"
+        payload["thinking"] = {"type": "disabled"}
     else:
         payload["reasoning_effort"] = level.value
         payload["thinking"] = {
